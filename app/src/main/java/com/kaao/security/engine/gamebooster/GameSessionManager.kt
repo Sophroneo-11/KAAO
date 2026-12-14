@@ -63,34 +63,44 @@ class GameSessionManager @Inject constructor(
     ): Boolean = withContext(Dispatchers.IO) {
         val notificationManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        val currentDnd = if (permissionManager.hasDndPolicyPermission() && notificationManager != null) {
-            notificationManager.currentInterruptionFilter
-        } else {
-            -1
-        }
-        val currentBrightness = runCatching {
-            Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS)
-        }.getOrDefault(-1)
-        val currentBrightnessMode = runCatching {
-            Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE)
-        }.getOrDefault(-1)
-        val currentMasterSync = runCatching {
-            ContentResolver.getMasterSyncAutomatically()
-        }.getOrDefault(true)
-        val dnsWasOn = vpnController.vpnState.value.mode == AegisVpnMode.DNS_SHIELD
-
-        prefs.saveSystemSnapshot(
-            SavedSystemSnapshot(
-                hasActiveSnapshot = true,
-                activeGamePackage = game.packageName,
-                activeGameName = game.appName,
-                previousDndFilter = currentDnd,
-                previousBrightness = currentBrightness,
-                previousBrightnessMode = currentBrightnessMode,
-                previousMasterSync = currentMasterSync,
-                previousDnsShieldWasOn = dnsWasOn
+        val existingSnap = prefs.getSavedSystemSnapshot()
+        if (existingSnap.hasActiveSnapshot) {
+            prefs.saveSystemSnapshot(
+                existingSnap.copy(
+                    activeGamePackage = game.packageName,
+                    activeGameName = game.appName
+                )
             )
-        )
+        } else {
+            val currentDnd = if (permissionManager.hasDndPolicyPermission() && notificationManager != null) {
+                notificationManager.currentInterruptionFilter
+            } else {
+                -1
+            }
+            val currentBrightness = runCatching {
+                Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS)
+            }.getOrDefault(-1)
+            val currentBrightnessMode = runCatching {
+                Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE)
+            }.getOrDefault(-1)
+            val currentMasterSync = runCatching {
+                ContentResolver.getMasterSyncAutomatically()
+            }.getOrDefault(true)
+            val dnsWasOn = vpnController.vpnState.value.mode == AegisVpnMode.DNS_SHIELD
+
+            prefs.saveSystemSnapshot(
+                SavedSystemSnapshot(
+                    hasActiveSnapshot = true,
+                    activeGamePackage = game.packageName,
+                    activeGameName = game.appName,
+                    previousDndFilter = currentDnd,
+                    previousBrightness = currentBrightness,
+                    previousBrightnessMode = currentBrightnessMode,
+                    previousMasterSync = currentMasterSync,
+                    previousDnsShieldWasOn = dnsWasOn
+                )
+            )
+        }
 
         var appliedDnd = false
         if (config.enableDndSilence && permissionManager.hasDndPolicyPermission() && notificationManager != null) {
@@ -221,10 +231,7 @@ class GameSessionManager @Inject constructor(
         }
 
         // 5. Stop Floating HUD Overlay
-        val stopHud = Intent(context, GameOverlayService::class.java).apply {
-            action = GameOverlayService.ACTION_STOP_HUD
-        }
-        runCatching { context.startService(stopHud) }
+        runCatching { context.stopService(Intent(context, GameOverlayService::class.java)) }
 
         prefs.clearSystemSnapshot()
         _sessionState.value = GameSessionState(isActive = false)

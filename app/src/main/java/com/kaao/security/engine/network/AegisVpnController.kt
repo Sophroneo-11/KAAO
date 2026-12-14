@@ -167,7 +167,10 @@ class AegisVpnController @Inject constructor(
         val intent = Intent(context, AegisVpnService::class.java).apply {
             action = AegisVpnService.ACTION_STOP_VPN
         }
-        context.startService(intent)
+        runCatching { context.startService(intent) }.onFailure {
+            runCatching { context.stopService(Intent(context, AegisVpnService::class.java)) }
+            updateServiceState(mode = AegisVpnMode.OFF, dohProvider = _vpnState.value.dohProvider)
+        }
     }
 
     internal fun updateServiceState(

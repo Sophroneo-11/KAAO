@@ -122,6 +122,14 @@ private fun KaaoRootHost(
         return
     }
 
+    // If biometric lock was disabled when this session began, mark the session unlocked so
+    // enabling the lock in Settings doesn't immediately lock the user out of the current session.
+    LaunchedEffect(loadedSettings.biometricLockEnabled) {
+        if (!loadedSettings.biometricLockEnabled) {
+            isSessionUnlocked = true
+        }
+    }
+
     // Hardware BiometricPrompt Security Lock gate
     val needsUnlock = loadedSettings.biometricLockEnabled &&
         !isSessionUnlocked &&
@@ -155,12 +163,16 @@ private fun KaaoRootHost(
         return
     }
 
-    KaaoAppScaffold(
-        startDestination = if (loadedSettings.onboardingCompleted) {
+    val initialStartDestination = rememberSaveable {
+        if (loadedSettings.onboardingCompleted) {
             KaaoDestination.DASHBOARD.route
         } else {
             KaaoDestination.WELCOME.route
-        },
+        }
+    }
+
+    KaaoAppScaffold(
+        startDestination = initialStartDestination,
         permissionManager = permissionManager
     )
 }
@@ -353,7 +365,7 @@ private fun KaaoAppScaffold(
                     WelcomeScreen(
                         onFinished = {
                             navController.navigate(KaaoDestination.DASHBOARD.route) {
-                                popUpTo(KaaoDestination.WELCOME.route) { inclusive = true }
+                                popUpTo(0) { inclusive = true }
                                 launchSingleTop = true
                             }
                         }

@@ -158,10 +158,9 @@ class RealtimeMonitorService : Service() {
         }
 
         fun stop(context: Context) {
-            val intent = Intent(context, RealtimeMonitorService::class.java).apply {
-                action = ACTION_STOP
+            runCatching {
+                context.stopService(Intent(context, RealtimeMonitorService::class.java))
             }
-            context.startService(intent)
         }
     }
 }

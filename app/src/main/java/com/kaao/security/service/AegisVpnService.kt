@@ -103,6 +103,12 @@ class AegisVpnService : VpnService() {
 
     override fun onDestroy() {
         closeTunnelInternal()
+        if (vpnController.vpnState.value.mode != AegisVpnMode.OFF) {
+            vpnController.updateServiceState(
+                mode = AegisVpnMode.OFF,
+                dohProvider = vpnController.vpnState.value.dohProvider
+            )
+        }
         serviceScope.cancel()
         super.onDestroy()
     }
