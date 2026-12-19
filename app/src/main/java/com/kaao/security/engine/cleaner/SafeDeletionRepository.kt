@@ -132,6 +132,12 @@ class SafeDeletionRepository @Inject constructor(
 
     internal fun isProtectedSystemPath(path: String): Boolean {
         val normalized = path.trim().lowercase()
+        val appPrivateRoot = runCatching { context.filesDir?.absolutePath?.lowercase() }.getOrNull()
+        if (!appPrivateRoot.isNullOrBlank() &&
+            (normalized == appPrivateRoot || normalized.startsWith("$appPrivateRoot/"))
+        ) {
+            return true
+        }
         return PROTECTED_PREFIXES.any { normalized == it || normalized.startsWith("$it/") }
     }
 
@@ -146,7 +152,9 @@ class SafeDeletionRepository @Inject constructor(
             "/proc",
             "/sys",
             "/dev",
-            "/data/system"
+            "/data/system",
+            "/storage/emulated/0/miui",
+            "/storage/emulated/0/android/obb"
         )
     }
 }

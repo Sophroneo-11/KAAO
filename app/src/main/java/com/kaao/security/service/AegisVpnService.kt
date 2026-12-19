@@ -170,7 +170,11 @@ class AegisVpnService : VpnService() {
         )
 
         packetLoopJob = serviceScope.launch {
-            runDnsPacketLoop(tunFd, client, provider)
+            try {
+                runDnsPacketLoop(tunFd, client, provider)
+            } finally {
+                handleLoopTerminated(tunFd)
+            }
         }
     }
 
@@ -225,7 +229,11 @@ class AegisVpnService : VpnService() {
         )
 
         packetLoopJob = serviceScope.launch {
-            drainBackgroundPackets(tunFd)
+            try {
+                drainBackgroundPackets(tunFd)
+            } finally {
+                handleLoopTerminated(tunFd)
+            }
         }
     }
 
@@ -316,6 +324,22 @@ class AegisVpnService : VpnService() {
         )
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
+    }
+
+    private fun handleLoopTerminated(tunFd: ParcelFileDescriptor) {
+        if (vpnInterface === tunFd) {
+            runCatching { tunFd.close() }
+            vpnInterface = null
+            protectedOkHttp = null
+            if (vpnController.vpnState.value.mode != AegisVpnMode.OFF) {
+                vpnController.updateServiceState(
+                    mode = AegisVpnMode.OFF,
+                    dohProvider = vpnController.vpnState.value.dohProvider
+                )
+            }
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
     }
 
     companion object {

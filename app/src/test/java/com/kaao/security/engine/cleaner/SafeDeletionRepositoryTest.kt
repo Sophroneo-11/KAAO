@@ -70,5 +70,7 @@ class SafeDeletionRepositoryTest {
         assertTrue(whitelisted.exists())
         assertTrue(repo.isProtectedSystemPath("/system/bin/sh"))
         assertTrue(repo.isProtectedSystemPath("/data/system/packages.xml"))
+        assertTrue(repo.isProtectedSystemPath("/storage/emulated/0/MIUI/backup/data.bak"))
+        assertTrue(repo.isProtectedSystemPath("/storage/emulated/0/Android/obb/com.game/main.obb"))
     }
 }
