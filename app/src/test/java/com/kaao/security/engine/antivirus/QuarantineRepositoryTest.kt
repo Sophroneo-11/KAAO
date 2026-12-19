@@ -37,7 +37,7 @@ class QuarantineRepositoryTest {
         val filesDir = tempFolder.newFolder("app_files")
         val downloadDir = tempFolder.newFolder("downloads")
         val maliciousFile = File(downloadDir, "eicar_test.bin").apply {
-            writeText("X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*")
+            writeText("X5O!P%@AP[4\\PZX54(P^)7CC)7}\$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!\$H+H*")
         }
         val expectedHash = HashUtils.sha256FileHex(maliciousFile)!!
 
@@ -84,7 +84,7 @@ class QuarantineRepositoryTest {
             severity = ThreatSeverity.CRITICAL,
             riskScore = 100,
             reasons = listOf("Matched EICAR SHA-256"),
-            source = ThreatSource.DOWNLOADS_FILE,
+            source = ThreatSource.DOWNLOADS_OBSERVER,
             detectedAtMillis = 1_700_000_000_000L
         )
 
@@ -127,7 +127,7 @@ class QuarantineRepositoryTest {
             severity = ThreatSeverity.HIGH,
             riskScore = 82,
             reasons = listOf("Telegram bot exfil"),
-            source = ThreatSource.INSTALLED_APP,
+            source = ThreatSource.STATIC_APK_HEURISTIC,
             detectedAtMillis = 1_700_000_000_000L
         )
 

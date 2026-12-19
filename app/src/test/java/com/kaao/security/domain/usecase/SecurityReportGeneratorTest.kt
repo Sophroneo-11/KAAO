@@ -51,7 +51,7 @@ class SecurityReportGeneratorTest {
                 family = "Heuristic.Android.BankerTrojan",
                 severity = ThreatSeverity.CRITICAL,
                 riskScore = 92,
-                source = ThreatSource.DOWNLOADS_FILE,
+                source = ThreatSource.DOWNLOADS_OBSERVER,
                 reasons = listOf("Overlay + Accessibility combination"),
                 detectedAtMillis = 1_766_100_000_000L
             )
