@@ -22,6 +22,9 @@ interface ThreatSignatureDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(entries: List<ThreatSignatureEntity>)
+
+    @Query("DELETE FROM threat_signatures WHERE sha256 IN (:hashes)")
+    suspend fun deleteByHashes(hashes: List<String>)
 }
 
 @Dao
@@ -73,6 +76,9 @@ interface DnsBlockRuleDao {
 
     @Query("DELETE FROM dns_block_rules WHERE domain = :domain")
     suspend fun deleteByDomain(domain: String)
+
+    @Query("DELETE FROM dns_block_rules WHERE domain IN (:domains) AND isUserCustom = 0")
+    suspend fun deleteNonCustomByDomains(domains: List<String>)
 }
 
 @Dao

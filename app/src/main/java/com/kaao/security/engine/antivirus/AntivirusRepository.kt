@@ -85,13 +85,16 @@ class AntivirusRepository @Inject constructor(
         val seedBundle = SeedThreatCatalog.signedInitialBundle()
         val verification = signatureBundleVerifier.verify(
             bundle = seedBundle,
-            currentInstalledVersion = 0L
+            currentInstalledVersion = 0L,
+            allowSameVersionBootstrap = true
         )
 
         if (verification is BundleVerificationResult.Verified) {
             val currentCount = threatSignatureDao.count()
             val settings = prefs.getSettings()
             if (currentCount == 0 || settings.definitionVersion < seedBundle.version) {
+                threatSignatureDao.deleteByHashes(SeedThreatCatalog.DEPRECATED_PLACEHOLDER_HASHES.toList())
+                dnsBlockRuleDao.deleteNonCustomByDomains(SeedThreatCatalog.PROTECTED_INFRASTRUCTURE_DOMAINS.toList())
                 threatSignatureDao.upsertAll(SeedThreatCatalog.initialSignatures(now))
                 dnsBlockRuleDao.upsertAll(SeedThreatCatalog.initialDnsRules(now))
                 prefs.updateDefinitionMetadata(seedBundle.version, now)
@@ -101,7 +104,7 @@ class AntivirusRepository @Inject constructor(
         }
 
         val allHashes = threatSignatureDao.getAllHashes()
-        bloomFilter.rebuildFromHexHashes(allHashes)
+        bloomFilter.rebuildFromHexHashes(allHashes, falsePositiveRate = BLOOM_TARGET_FPR)
         verification
     }
 
@@ -121,34 +124,84 @@ class AntivirusRepository @Inject constructor(
         publicKeyBase64: String = SignatureBundleVerifier.DEFAULT_PINNED_P256_PUBLIC_KEY_B64
     ): BundleVerificationResult = withContext(Dispatchers.IO) {
         val currentVersion = prefs.getSettings().definitionVersion
-        val verification = signatureBundleVerifier.verify(bundle, currentVersion, publicKeyBase64)
+        val verification = signatureBundleVerifier.verify(
+            bundle = bundle,
+            currentInstalledVersion = currentVersion,
+            publicKeyBase64 = publicKeyBase64,
+            allowSameVersionBootstrap = false
+        )
         if (verification is BundleVerificationResult.Verified) {
             val now = System.currentTimeMillis()
-            val sigEntities = bundle.sha256Signatures.map {
-                ThreatSignatureEntity(
-                    sha256 = it.sha256.lowercase(),
-                    family = it.family,
-                    category = it.category,
-                    severity = it.severity.coerceIn(1, 4),
+            val allowlistedHashes = bundle.allowlistedSha256Hashes
+                .map { it.trim().lowercase() }
+                .filter { SHA256_HEX_REGEX.matches(it) }
+                .toSet()
+            val revokedHashes = bundle.revokedSha256Hashes
+                .map { it.trim().lowercase() }
+                .filter { SHA256_HEX_REGEX.matches(it) }
+                .toSet()
+
+            val hashesToDelete = (revokedHashes + allowlistedHashes + SeedThreatCatalog.DEPRECATED_PLACEHOLDER_HASHES)
+                .toList()
+            if (hashesToDelete.isNotEmpty()) {
+                threatSignatureDao.deleteByHashes(hashesToDelete)
+            }
+
+            // Deduplicate incoming signatures by lowercase SHA-256 and filter known false positives
+            val dedupedSigs = LinkedHashMap<String, ThreatSignatureEntity>()
+            for (entry in bundle.sha256Signatures) {
+                val hash = entry.sha256.trim().lowercase()
+                if (!SHA256_HEX_REGEX.matches(hash)) continue
+                if (hash in hashesToDelete) continue
+                val candidate = ThreatSignatureEntity(
+                    sha256 = hash,
+                    family = entry.family,
+                    category = entry.category,
+                    severity = entry.severity.coerceIn(1, 4),
                     source = "ECDSA-P256-Signed-v${bundle.version}",
                     addedAtMillis = now
                 )
+                val existing = dedupedSigs[hash]
+                if (existing == null || candidate.severity >= existing.severity) {
+                    dedupedSigs[hash] = candidate
+                }
             }
-            if (sigEntities.isNotEmpty()) {
-                threatSignatureDao.upsertAll(sigEntities)
+            if (dedupedSigs.isNotEmpty()) {
+                threatSignatureDao.upsertAll(dedupedSigs.values.toList())
             }
-            val domainEntities = bundle.blockedDomains.map {
-                DnsBlockRuleEntity(
-                    domain = it.domain.lowercase(),
-                    category = it.category.uppercase(),
+
+            val revokedDomains = bundle.revokedDomains
+                .map { it.trim().lowercase().trimEnd('.') }
+                .filter { it.isNotEmpty() }
+                .toSet()
+            if (revokedDomains.isNotEmpty()) {
+                dnsBlockRuleDao.deleteNonCustomByDomains(revokedDomains.toList())
+            }
+            dnsBlockRuleDao.deleteNonCustomByDomains(SeedThreatCatalog.PROTECTED_INFRASTRUCTURE_DOMAINS.toList())
+
+            // Preserve user-defined rules while deduplicating non-custom updates and respecting protected domains
+            val userCustomDomains = dnsBlockRuleDao.getAll()
+                .filter { it.isUserCustom }
+                .map { it.domain.trim().lowercase().trimEnd('.') }
+                .toSet()
+            val dedupedDomains = LinkedHashMap<String, DnsBlockRuleEntity>()
+            for (entry in bundle.blockedDomains) {
+                val dom = entry.domain.trim().lowercase().trimEnd('.')
+                if (dom.isEmpty() || '.' !in dom) continue
+                if (dom in revokedDomains || dom in SeedThreatCatalog.PROTECTED_INFRASTRUCTURE_DOMAINS) continue
+                if (dom in userCustomDomains) continue
+                dedupedDomains[dom] = DnsBlockRuleEntity(
+                    domain = dom,
+                    category = entry.category.uppercase(),
                     isUserCustom = false,
                     addedAtMillis = now
                 )
             }
-            if (domainEntities.isNotEmpty()) {
-                dnsBlockRuleDao.upsertAll(domainEntities)
+            if (dedupedDomains.isNotEmpty()) {
+                dnsBlockRuleDao.upsertAll(dedupedDomains.values.toList())
             }
-            bloomFilter.rebuildFromHexHashes(threatSignatureDao.getAllHashes())
+
+            bloomFilter.rebuildFromHexHashes(threatSignatureDao.getAllHashes(), falsePositiveRate = BLOOM_TARGET_FPR)
             prefs.updateDefinitionMetadata(bundle.version, now)
         }
         verification
@@ -438,7 +491,7 @@ class AntivirusRepository @Inject constructor(
         }
 
         // Stage 2: Static APK/DEX/Native/Hidden-Asset Heuristic Analysis
-        val isApkLike = file.extension.equals("apk", ignoreCase = true) || packageName != null
+        val isApkLike = file.extension.lowercase() in APK_ARCHIVE_EXTENSIONS || packageName != null
         val staticResult = if (isApkLike) {
             staticApkAnalyzer.analyzeApk(
                 apkFile = file,
@@ -537,7 +590,10 @@ class AntivirusRepository @Inject constructor(
 
     companion object {
         const val WHITELIST_TYPE_APP = "APP_PACKAGE"
+        private const val BLOOM_TARGET_FPR = 0.0005
         private const val MAX_SCAN_FILE_BYTES = 250L * 1024L * 1024L
+        private val SHA256_HEX_REGEX = Regex("^[0-9a-f]{64}$")
+        private val APK_ARCHIVE_EXTENSIONS = setOf("apk", "apks", "xapk", "jar")
         private val SCANNABLE_EXTENSIONS = setOf("apk", "apks", "xapk", "dex", "jar", "zip", "txt", "com", "bin")
     }
 }

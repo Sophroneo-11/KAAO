@@ -15,7 +15,12 @@ data class SignedDefinitionBundle(
     val issuedAtEpochSec: Long,
     val sha256Signatures: List<SignedThreatEntry>,
     val blockedDomains: List<SignedDomainEntry>,
-    val ecdsaP256SignatureBase64: String
+    val ecdsaP256SignatureBase64: String,
+    val baseVersion: Long = 0L,
+    val isDelta: Boolean = false,
+    val revokedSha256Hashes: List<String> = emptyList(),
+    val revokedDomains: List<String> = emptyList(),
+    val allowlistedSha256Hashes: List<String> = emptyList()
 )
 
 @Serializable
@@ -33,13 +38,19 @@ data class SignedDomainEntry(
 )
 
 sealed interface BundleVerificationResult {
-    data class Verified(val version: Long, val signatureCount: Int, val domainCount: Int) : BundleVerificationResult
+    data class Verified(
+        val version: Long,
+        val signatureCount: Int,
+        val domainCount: Int,
+        val revokedCount: Int = 0,
+        val isDelta: Boolean = false
+    ) : BundleVerificationResult
     data class Rejected(val reason: String) : BundleVerificationResult
 }
 
 /**
  * Verifies signed threat & DNS definition bundles using ECDSA over NIST P-256 (SHA256withECDSA)
- * with monotonic version anti-rollback enforcement.
+ * with strict anti-rollback, replay protection, and incremental delta chain enforcement.
  */
 @Singleton
 class SignatureBundleVerifier @Inject constructor() {
@@ -47,12 +58,34 @@ class SignatureBundleVerifier @Inject constructor() {
     fun verify(
         bundle: SignedDefinitionBundle,
         currentInstalledVersion: Long,
-        publicKeyBase64: String = DEFAULT_PINNED_P256_PUBLIC_KEY_B64
+        publicKeyBase64: String = DEFAULT_PINNED_P256_PUBLIC_KEY_B64,
+        allowSameVersionBootstrap: Boolean = false
     ): BundleVerificationResult {
-        if (bundle.version < currentInstalledVersion) {
+        if (bundle.version <= 0L || bundle.issuedAtEpochSec <= 0L) {
+            return BundleVerificationResult.Rejected("Invalid bundle version or timestamp")
+        }
+        if (allowSameVersionBootstrap) {
+            if (bundle.version < currentInstalledVersion) {
+                return BundleVerificationResult.Rejected(
+                    "Anti-rollback check failed: bundle v${bundle.version} < installed v$currentInstalledVersion"
+                )
+            }
+        } else if (currentInstalledVersion > 0L && bundle.version <= currentInstalledVersion) {
             return BundleVerificationResult.Rejected(
-                "Anti-rollback check failed: bundle v${bundle.version} < installed v$currentInstalledVersion"
+                "Anti-rollback/replay check failed: bundle v${bundle.version} <= installed v$currentInstalledVersion"
             )
+        }
+        if (bundle.isDelta) {
+            if (currentInstalledVersion <= 0L) {
+                return BundleVerificationResult.Rejected(
+                    "Cannot apply incremental delta v${bundle.version} without an installed base bundle"
+                )
+            }
+            if (bundle.baseVersion != currentInstalledVersion) {
+                return BundleVerificationResult.Rejected(
+                    "Incremental delta chain mismatch: requires base v${bundle.baseVersion}, installed v$currentInstalledVersion"
+                )
+            }
         }
         if (bundle.ecdsaP256SignatureBase64.isBlank()) {
             return BundleVerificationResult.Rejected("Missing ECDSA-P256 signature")
@@ -72,11 +105,17 @@ class SignatureBundleVerifier @Inject constructor() {
             )
         }
 
+        val revokedCount = bundle.revokedSha256Hashes.size +
+            bundle.revokedDomains.size +
+            bundle.allowlistedSha256Hashes.size
+
         return if (verified) {
             BundleVerificationResult.Verified(
                 version = bundle.version,
                 signatureCount = bundle.sha256Signatures.size,
-                domainCount = bundle.blockedDomains.size
+                domainCount = bundle.blockedDomains.size,
+                revokedCount = revokedCount,
+                isDelta = bundle.isDelta
             )
         } else {
             BundleVerificationResult.Rejected("ECDSA-P256 cryptographic signature mismatch")
@@ -84,10 +123,24 @@ class SignatureBundleVerifier @Inject constructor() {
     }
 
     fun canonicalPayload(bundle: SignedDefinitionBundle): String {
+        val hasV2IncrementalFields = bundle.isDelta ||
+            bundle.baseVersion != 0L ||
+            bundle.revokedSha256Hashes.isNotEmpty() ||
+            bundle.revokedDomains.isNotEmpty() ||
+            bundle.allowlistedSha256Hashes.isNotEmpty()
+
         val sb = StringBuilder()
-        sb.append("KAAO-DEF-V1|")
-        sb.append(bundle.version).append('|')
-        sb.append(bundle.issuedAtEpochSec).append('|')
+        if (hasV2IncrementalFields) {
+            sb.append("KAAO-DEF-V2|")
+            sb.append(bundle.version).append('|')
+            sb.append(bundle.baseVersion).append('|')
+            sb.append(bundle.isDelta).append('|')
+            sb.append(bundle.issuedAtEpochSec).append('|')
+        } else {
+            sb.append("KAAO-DEF-V1|")
+            sb.append(bundle.version).append('|')
+            sb.append(bundle.issuedAtEpochSec).append('|')
+        }
         bundle.sha256Signatures
             .sortedBy { it.sha256.lowercase() }
             .forEach { entry ->
@@ -109,6 +162,26 @@ class SignatureBundleVerifier @Inject constructor() {
                     .append(domain.category)
                     .append(';')
             }
+        if (hasV2IncrementalFields) {
+            sb.append('|')
+            bundle.revokedSha256Hashes
+                .map { it.trim().lowercase() }
+                .filter { it.isNotEmpty() }
+                .sorted()
+                .forEach { sb.append(it).append(';') }
+            sb.append('|')
+            bundle.revokedDomains
+                .map { it.trim().lowercase() }
+                .filter { it.isNotEmpty() }
+                .sorted()
+                .forEach { sb.append(it).append(';') }
+            sb.append('|')
+            bundle.allowlistedSha256Hashes
+                .map { it.trim().lowercase() }
+                .filter { it.isNotEmpty() }
+                .sorted()
+                .forEach { sb.append(it).append(';') }
+        }
         return sb.toString()
     }
 
@@ -125,7 +198,7 @@ class SignatureBundleVerifier @Inject constructor() {
          * Pinned NIST P-256 (secp256r1) X.509 SPKI public key for KAAO definition releases.
          */
         const val DEFAULT_PINNED_P256_PUBLIC_KEY_B64 =
-            "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXRjNh9PBRTteX8zSIgQpAzPbxPFZ" +
-                "PjEzcYfMoTUHQzWYvlj9UBP+1eIWK3y8RM+Fr2dM6GW20AgujkVifbnLkw=="
+            "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEvLyWLBLeLrrcUPK2MlDHWfgWjHbM" +
+                "OOrVvT1rVIf/8H3+SFuL5znzLr48tArnSXFdH03tdZAc4mUzcqNPfvxQXw=="
     }
 }
