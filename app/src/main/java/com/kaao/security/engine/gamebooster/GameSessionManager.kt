@@ -64,6 +64,9 @@ class GameSessionManager @Inject constructor(
         val notificationManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
         val existingSnap = prefs.getSavedSystemSnapshot()
+        val currentMasterSync = runCatching {
+            ContentResolver.getMasterSyncAutomatically()
+        }.getOrDefault(true)
         if (existingSnap.hasActiveSnapshot) {
             prefs.saveSystemSnapshot(
                 existingSnap.copy(
@@ -83,9 +86,6 @@ class GameSessionManager @Inject constructor(
             val currentBrightnessMode = runCatching {
                 Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE)
             }.getOrDefault(-1)
-            val currentMasterSync = runCatching {
-                ContentResolver.getMasterSyncAutomatically()
-            }.getOrDefault(true)
             val dnsWasOn = vpnController.vpnState.value.mode == AegisVpnMode.DNS_SHIELD
 
             prefs.saveSystemSnapshot(
