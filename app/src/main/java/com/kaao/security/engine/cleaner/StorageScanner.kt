@@ -117,7 +117,7 @@ class StorageScanner @Inject constructor(
         stack.addLast(root)
         var scannedFiles = 0
 
-        while (stack.isNotEmpty() && scannedFiles < MAX_FILES_WALKED) {
+        while (stack.isNotEmpty() && scannedFiles < MAX_FILES_WALKED && !Thread.currentThread().isInterrupted) {
             val dir = stack.removeLast()
             val path = dir.absolutePath
             if (shouldSkipDirectory(path, whitelistedPaths)) continue
@@ -125,12 +125,12 @@ class StorageScanner @Inject constructor(
 
             val children = dir.listFiles() ?: continue
             for (child in children) {
-                if (scannedFiles >= MAX_FILES_WALKED) break
+                if (scannedFiles >= MAX_FILES_WALKED || Thread.currentThread().isInterrupted) break
                 val childPath = child.absolutePath
                 if (isWhitelisted(childPath, whitelistedPaths)) continue
 
                 if (child.isDirectory) {
-                    if (!child.name.startsWith(".")) {
+                    if (!child.name.startsWith(".") && !child.name.equals("MIUI", ignoreCase = true)) {
                         stack.addLast(child)
                     }
                 } else if (child.isFile && child.canRead()) {

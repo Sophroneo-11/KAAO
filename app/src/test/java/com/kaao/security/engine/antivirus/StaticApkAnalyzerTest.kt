@@ -85,4 +85,100 @@ class StaticApkAnalyzerTest {
         assertEquals(1, result.hiddenAssetCount)
         assertTrue(result.reasons.any { it.contains("masquerading", ignoreCase = true) })
     }
+
+    @Test
+    fun ransomwareWithDeviceAdminAndBulkCryptoFlagsCritical() {
+        val manifest = listOf(
+            "android.permission.BIND_DEVICE_ADMIN",
+            "android.permission.RECEIVE_BOOT_COMPLETED"
+        ).joinToString("\u0000").toByteArray()
+
+        val dexPayload = byteArrayOf(0x64, 0x65, 0x78, 0x0A, 0x30, 0x33, 0x39, 0x00) +
+            "DevicePolicyManager lockNow javax/crypto/Cipher AES/ listFiles .locked".toByteArray()
+
+        val apk = createSyntheticApk(
+            "ransom.apk",
+            mapOf(
+                "AndroidManifest.xml" to manifest,
+                "classes.dex" to dexPayload
+            )
+        )
+
+        val result = analyzer.analyzeApk(apk)
+        assertNotNull(result)
+        result!!
+        assertEquals("Heuristic.Android.Ransomware", result.detectedFamily)
+        assertEquals(ThreatSeverity.HIGH, result.severity)
+        assertTrue("Expected risk score >= 70, got ${result.riskScore}", result.riskScore >= 70)
+    }
+
+    @Test
+    fun spywareKeyloggerWithTelegramC2FlagsSpywareExfil() {
+        val manifest = listOf(
+            "android.permission.BIND_ACCESSIBILITY_SERVICE",
+            "android.permission.INTERNET"
+        ).joinToString("\u0000").toByteArray()
+
+        val dexPayload = byteArrayOf(0x64, 0x65, 0x78, 0x0A, 0x30, 0x33, 0x39, 0x00) +
+            "AccessibilityEvent TYPE_VIEW_TEXT_CHANGED https://api.telegram.org/bot12345/sendMessage".toByteArray()
+
+        val apk = createSyntheticApk(
+            "spyexfil.apk",
+            mapOf(
+                "AndroidManifest.xml" to manifest,
+                "classes.dex" to dexPayload
+            )
+        )
+
+        val result = analyzer.analyzeApk(apk)
+        assertNotNull(result)
+        result!!
+        assertEquals("Heuristic.Android.SpywareExfil", result.detectedFamily)
+        assertTrue("Expected score >= 55, got ${result.riskScore}", result.riskScore >= 55)
+    }
+
+    @Test
+    fun trustedStoreAppCalibratesRiskLowerThanSideloaded() {
+        val manifest = listOf(
+            "android.permission.BIND_ACCESSIBILITY_SERVICE",
+            "android.permission.SYSTEM_ALERT_WINDOW"
+        ).joinToString("\u0000").toByteArray()
+
+        val dexPayload = byteArrayOf(0x64, 0x65, 0x78, 0x0A, 0x30, 0x33, 0x35, 0x00) +
+            "Lcom/trusted/passwordmanager/AutofillHelper;".toByteArray()
+
+        val apk = createSyntheticApk(
+            "store_app.apk",
+            mapOf(
+                "AndroidManifest.xml" to manifest,
+                "classes.dex" to dexPayload
+            )
+        )
+
+        val sideloaded = analyzer.analyzeApk(apk, provenance = AppProvenance.SIDELOADED)!!
+        val storeApp = analyzer.analyzeApk(apk, provenance = AppProvenance.TRUSTED_STORE)!!
+
+        assertTrue(
+            "Trusted store risk (${storeApp.riskScore}) should be strictly lower than sideloaded (${sideloaded.riskScore})",
+            storeApp.riskScore < sideloaded.riskScore
+        )
+        assertTrue("Trusted accessibility utility should remain below threat threshold 38", storeApp.riskScore < 38)
+    }
+
+    @Test
+    fun debugSignedApkAddsCertificatePenalty() {
+        val dexPayload = byteArrayOf(0x64, 0x65, 0x78, 0x0A, 0x30, 0x33, 0x35, 0x00) +
+            "Lcom/example/Test;".toByteArray()
+        val apk = createSyntheticApk(
+            "debug.apk",
+            mapOf(
+                "AndroidManifest.xml" to "android.permission.INTERNET".toByteArray(),
+                "classes.dex" to dexPayload
+            )
+        )
+
+        val result = analyzer.analyzeApk(apk, isDebugSigned = true)!!
+        assertEquals(25, result.riskScore)
+        assertTrue(result.reasons.any { it.contains("debug/test certificate", ignoreCase = true) })
+    }
 }

@@ -84,3 +84,23 @@ data class GameProfileEntity(
     val isFirewallExcluded: Boolean = true,
     val lastLaunchedMillis: Long = 0L
 )
+
+@Entity(
+    tableName = "quarantine_items",
+    indices = [Index(value = ["sha256"]), Index(value = ["quarantinedAtMillis"])]
+)
+data class QuarantineItemEntity(
+    @PrimaryKey val id: String,
+    val itemType: String, // "FILE" or "APP_REMEDIATION"
+    val title: String,
+    val packageName: String?,
+    val originalPath: String?,
+    val containerFileName: String?,
+    val sha256: String,
+    val family: String,
+    val severity: Int,
+    val sizeBytes: Long,
+    val reasonSummary: String,
+    val quarantinedAtMillis: Long
+)
+

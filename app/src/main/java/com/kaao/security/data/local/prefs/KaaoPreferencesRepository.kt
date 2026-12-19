@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.kaao.security.core.crypto.KeystorePassphraseManager
 import com.kaao.security.data.local.db.SeedThreatCatalog
+import com.kaao.security.domain.model.AppLanguage
 import com.kaao.security.domain.model.AutoScanInterval
 import com.kaao.security.domain.model.DohProvider
 import com.kaao.security.domain.model.GameBoostConfig
@@ -27,6 +28,7 @@ private val Context.kaaoDataStore: DataStore<Preferences> by preferencesDataStor
 data class KaaoSettings(
     val onboardingCompleted: Boolean = false,
     val biometricLockEnabled: Boolean = false,
+    val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val autoScanInterval: AutoScanInterval = AutoScanInterval.DAILY,
     val lastAutoScanMillis: Long = 0L,
     val realtimeShieldEnabled: Boolean = false,
@@ -78,6 +80,7 @@ class KaaoPreferencesRepository @Inject constructor(
         KaaoSettings(
             onboardingCompleted = prefs[KEY_ONBOARDING_COMPLETED] ?: false,
             biometricLockEnabled = prefs[KEY_BIOMETRIC_LOCK] ?: false,
+            appLanguage = AppLanguage.fromCode(prefs[KEY_APP_LANGUAGE]),
             autoScanInterval = AutoScanInterval.fromId(prefs[KEY_AUTO_SCAN_INTERVAL]),
             lastAutoScanMillis = prefs[KEY_LAST_AUTO_SCAN_MS] ?: 0L,
             realtimeShieldEnabled = prefs[KEY_REALTIME_SHIELD] ?: false,
@@ -112,6 +115,10 @@ class KaaoPreferencesRepository @Inject constructor(
 
     suspend fun setBiometricLockEnabled(enabled: Boolean) {
         dataStore.edit { it[KEY_BIOMETRIC_LOCK] = enabled }
+    }
+
+    suspend fun setAppLanguage(language: AppLanguage) {
+        dataStore.edit { it[KEY_APP_LANGUAGE] = language.code }
     }
 
     suspend fun setAutoScanInterval(interval: AutoScanInterval) {
@@ -245,6 +252,7 @@ class KaaoPreferencesRepository @Inject constructor(
     companion object {
         private val KEY_ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         private val KEY_BIOMETRIC_LOCK = booleanPreferencesKey("biometric_lock_enabled")
+        private val KEY_APP_LANGUAGE = stringPreferencesKey("app_language")
         private val KEY_AUTO_SCAN_INTERVAL = stringPreferencesKey("auto_scan_interval")
         private val KEY_LAST_AUTO_SCAN_MS = longPreferencesKey("last_auto_scan_millis")
         private val KEY_REALTIME_SHIELD = booleanPreferencesKey("realtime_shield_enabled")

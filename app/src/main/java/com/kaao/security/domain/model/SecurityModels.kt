@@ -304,3 +304,68 @@ data class FirewallExceptionApp(
     val isSelected: Boolean
 )
 
+enum class QuarantineItemType {
+    FILE,
+    APP_REMEDIATION
+}
+
+data class QuarantineItem(
+    val id: String,
+    val itemType: QuarantineItemType,
+    val title: String,
+    val packageName: String?,
+    val originalPath: String?,
+    val sha256: String,
+    val family: String,
+    val severity: ThreatSeverity,
+    val sizeBytes: Long,
+    val reasonSummary: String,
+    val quarantinedAtMillis: Long
+)
+
+sealed interface QuarantineActionResult {
+    data class Success(val message: String) : QuarantineActionResult
+    data class Failure(val reason: String) : QuarantineActionResult
+}
+
+enum class PrivacyPermissionType(val label: String, val riskPoints: Int) {
+    CAMERA("Camera", 15),
+    MICROPHONE("Microphone", 20),
+    BACKGROUND_LOCATION("Background GPS", 25),
+    SMS("SMS Read/Send", 25),
+    CALL_LOG("Call History", 20),
+    CONTACTS("Contacts", 15),
+    OVERLAY("Screen Overlay", 20)
+}
+
+data class PrivacyAuditFinding(
+    val packageName: String,
+    val appName: String,
+    val permissions: List<PrivacyPermissionType>,
+    val riskScore: Int,
+    val severity: ThreatSeverity,
+    val installerSource: String
+)
+
+enum class AppLanguage(val code: String, val displayName: String) {
+    SYSTEM("system", "System Default"),
+    ENGLISH("en", "English"),
+    FRENCH("fr", "Français");
+
+    companion object {
+        fun fromCode(code: String?): AppLanguage =
+            entries.firstOrNull { it.code == code } ?: SYSTEM
+    }
+}
+
+data class HyperOsDeviceStatus(
+    val isXiaomiDevice: Boolean,
+    val isHyperOs: Boolean,
+    val osVersionLabel: String,
+    val deviceModel: String,
+    val androidApiLevel: Int,
+    val isIgnoringBatteryOptimizations: Boolean,
+    val is16KbPageCompatibleConfig: Boolean = true
+)
+
+

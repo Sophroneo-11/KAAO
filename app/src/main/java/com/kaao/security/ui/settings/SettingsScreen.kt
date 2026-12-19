@@ -17,9 +17,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.AlertDialog
@@ -44,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,7 +57,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kaao.security.R
 import com.kaao.security.core.util.ByteFormatters
+import com.kaao.security.domain.model.AppLanguage
 import com.kaao.security.domain.model.AutoScanInterval
 import com.kaao.security.ui.components.CyberGradientButton
 import com.kaao.security.ui.components.SectionHeader
@@ -106,6 +112,112 @@ fun SettingsScreen(
             }
         }
 
+        // App Language / Langue Selector Card
+        item {
+            SecurityCard(borderColor = KaaoColors.ShieldCyan.copy(alpha = 0.45f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Outlined.Language,
+                        contentDescription = null,
+                        tint = KaaoColors.ShieldCyan
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            text = stringResource(R.string.settings_language_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = KaaoColors.TextPrimary
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_language_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = KaaoColors.TextSecondary
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    AppLanguage.entries.forEach { lang ->
+                        FilterChip(
+                            selected = state.settings.appLanguage == lang,
+                            onClick = { viewModel.setAppLanguage(lang, fragmentActivity) },
+                            label = { Text(lang.displayName) }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Device & HyperOS 3.0 Background Survival Card
+        state.deviceStatus?.let { dev ->
+            item {
+                SecurityCard(borderColor = KaaoColors.BoosterViolet.copy(alpha = 0.45f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Outlined.PhoneAndroid,
+                            contentDescription = null,
+                            tint = KaaoColors.BoosterViolet
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.settings_hyperos_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = KaaoColors.TextPrimary
+                            )
+                            Text(
+                                text = "${dev.deviceModel} • ${dev.osVersionLabel} • API ${dev.androidApiLevel}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = KaaoColors.TextSecondary
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    StatusTag(
+                        label = if (dev.isIgnoringBatteryOptimizations) {
+                            "Battery Optimization Exempt"
+                        } else {
+                            "Battery Restricted (Doze Risk)"
+                        },
+                        accent = if (dev.isIgnoringBatteryOptimizations) KaaoColors.CyberEmerald else KaaoColors.WarningAmber
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (!dev.isIgnoringBatteryOptimizations) {
+                            Button(
+                                onClick = {
+                                    runCatching { context.startActivity(viewModel.buildBatteryOptimizationIntent()) }
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = KaaoColors.CyberEmerald,
+                                    contentColor = KaaoColors.ObsidianBg
+                                )
+                            ) {
+                                Icon(Icons.Outlined.BatteryChargingFull, contentDescription = null)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.settings_battery_exempt))
+                            }
+                        }
+                        if (dev.isXiaomiDevice || dev.isHyperOs) {
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching { context.startActivity(viewModel.buildHyperOsAutostartIntent()) }
+                                }
+                            ) {
+                                Text(stringResource(R.string.settings_autostart_btn))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Hardware BiometricPrompt Security Lock Card
         item {
             SecurityCard(
@@ -129,12 +241,12 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = "Biometric Security Lock",
+                                text = stringResource(R.string.settings_biometric_title),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = KaaoColors.TextPrimary
                             )
                             Text(
-                                text = "Require hardware biometrics or device PIN on launch to protect KAAO controls & SQLCipher vault",
+                                text = stringResource(R.string.settings_biometric_desc),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = KaaoColors.TextSecondary
                             )
@@ -171,7 +283,7 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                     Column {
                         Text(
-                            text = "Configurable Auto-Scan Schedule",
+                            text = stringResource(R.string.settings_autoscan_title),
                             style = MaterialTheme.typography.titleMedium,
                             color = KaaoColors.TextPrimary
                         )
@@ -435,7 +547,7 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = "KAAO Welcome Tour",
+                                text = stringResource(R.string.settings_replay_welcome),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = KaaoColors.TextPrimary
                             )

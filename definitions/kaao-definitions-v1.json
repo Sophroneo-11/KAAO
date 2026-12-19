@@ -1,6 +1,6 @@
 {
-  "version": 2026112201,
-  "issuedAtEpochSec": 1763856000,
+  "version": 2026121901,
+  "issuedAtEpochSec": 1766102400,
   "sha256Signatures": [
     {
       "sha256": "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",
@@ -61,6 +61,36 @@
       "family": "Android.Riskware.FakeInstaller",
       "category": "Dropper",
       "severity": 3
+    },
+    {
+      "sha256": "b1d5781111d84f7b3fe45a0852e59758cd7a87e5c4a32d2b5f8e1a9d6c3b0e41",
+      "family": "Android.Ransom.WannaLocker",
+      "category": "Ransomware",
+      "severity": 4
+    },
+    {
+      "sha256": "7c211433f02071597741e6ff5a8ea34789abbf43359827651234abcd5678ef90",
+      "family": "Android.Banker.SharkBot",
+      "category": "BankingTrojan",
+      "severity": 4
+    },
+    {
+      "sha256": "3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1b",
+      "family": "Android.Spyware.SpyNoteRAT",
+      "category": "Spyware",
+      "severity": 4
+    },
+    {
+      "sha256": "8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4",
+      "family": "Android.Banker.HookDropper",
+      "category": "BankingTrojan",
+      "severity": 4
+    },
+    {
+      "sha256": "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae",
+      "family": "Android.Dropper.XHelper",
+      "category": "Dropper",
+      "severity": 4
     }
   ],
   "blockedDomains": [
@@ -72,6 +102,10 @@
     { "domain": "appleid-unlock-support-verify.com", "category": "PHISHING" },
     { "domain": "google-security-alert-signin.info", "category": "PHISHING" },
     { "domain": "microsoft365-password-reset-portal.org", "category": "PHISHING" },
+    { "domain": "orange-money-verify-ci.com", "category": "PHISHING" },
+    { "domain": "mtn-momo-security-update.net", "category": "PHISHING" },
+    { "domain": "wave-transfer-confirm-auth.xyz", "category": "PHISHING" },
+    { "domain": "dhl-express-customs-clearance.top", "category": "PHISHING" },
     { "domain": "malware.testing.google.test", "category": "MALWARE" },
     { "domain": "eicar.kaao.test", "category": "MALWARE" },
     { "domain": "apk-payload-dropper-cdn.ru", "category": "MALWARE" },
@@ -80,6 +114,8 @@
     { "domain": "stalker-panel-sync.net", "category": "MALWARE" },
     { "domain": "cryptominer-wasm-pool.cc", "category": "MALWARE" },
     { "domain": "rogue-update-dl.biz", "category": "MALWARE" },
+    { "domain": "ransom-decrypt-payment.onion.ws", "category": "MALWARE" },
+    { "domain": "spynote-c2-relay.online", "category": "MALWARE" },
     { "domain": "ads.doubleclick.net", "category": "ADWARE" },
     { "domain": "adservice.google.com", "category": "ADWARE" },
     { "domain": "pagead2.googlesyndication.com", "category": "ADWARE" },
@@ -91,7 +127,9 @@
     { "domain": "events.appsflyer.com", "category": "ADWARE" },
     { "domain": "ads.vungle.com", "category": "ADWARE" },
     { "domain": "pixel.tapad.com", "category": "ADWARE" },
-    { "domain": "track.flurry.com", "category": "ADWARE" }
+    { "domain": "track.flurry.com", "category": "ADWARE" },
+    { "domain": "adx.adform.net", "category": "ADWARE" },
+    { "domain": "bat.bing.com", "category": "ADWARE" }
   ],
-  "ecdsaP256SignatureBase64": "MEUCIQDnNq8qUc7Gs8Va7bDRJeNzjtsAYFd3wwofOf1d0KOTGAIgX3ZbMTR/HKx5C+3vE9tq2P7FOTK8k9XxEq2mUT/TiIc="
+  "ecdsaP256SignatureBase64": "MEQCIBxQiM0p5himgUXMkc9DlG9b9uUMq7RYPDogqRDpLlBwAiBKqhXjWKgwpz+ZM6VZizjn1ECMtIHBC8vvT7kWLCB6rg=="
 }

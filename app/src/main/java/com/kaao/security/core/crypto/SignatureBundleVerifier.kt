@@ -125,7 +125,7 @@ class SignatureBundleVerifier @Inject constructor() {
          * Pinned NIST P-256 (secp256r1) X.509 SPKI public key for KAAO definition releases.
          */
         const val DEFAULT_PINNED_P256_PUBLIC_KEY_B64 =
-            "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEwFj2g+PfFDbk8/uNVq8sXQJ0DHW2" +
-                "2So0D+p7ngD0l1G/w6E9CS8eWJ7qVL8keN64AD1aKW0vM0Qr43n6oCU1cA=="
+            "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXRjNh9PBRTteX8zSIgQpAzPbxPFZ" +
+                "PjEzcYfMoTUHQzWYvlj9UBP+1eIWK3y8RM+Fr2dM6GW20AgujkVifbnLkw=="
     }
 }

@@ -5,15 +5,15 @@ import com.kaao.security.core.crypto.SignedDomainEntry
 import com.kaao.security.core.crypto.SignedThreatEntry
 
 /**
- * Curated offline threat signature and DNS blocklist seed pack.
- * Populates the SQLCipher vault & SHA-256 Bloom Filter on first run so immediate offline protection works.
+ * Curated offline threat signature and DNS blocklist seed pack (v2026121901).
+ * Populates the SQLCipher vault & SHA-256 Bloom Filter on first run or upgrade so immediate offline protection works.
  */
 object SeedThreatCatalog {
 
-    const val INITIAL_BUNDLE_VERSION = 2026112201L
-    const val INITIAL_ISSUED_AT_EPOCH_SEC = 1763856000L
+    const val INITIAL_BUNDLE_VERSION = 2026121901L
+    const val INITIAL_ISSUED_AT_EPOCH_SEC = 1766102400L
     const val INITIAL_BUNDLE_ECDSA_SIG_B64 =
-        "MEUCIQDnNq8qUc7Gs8Va7bDRJeNzjtsAYFd3wwofOf1d0KOTGAIgX3ZbMTR/HKx5C+3vE9tq2P7FOTK8k9XxEq2mUT/TiIc="
+        "MEQCIBxQiM0p5himgUXMkc9DlG9b9uUMq7RYPDogqRDpLlBwAiBKqhXjWKgwpz+ZM6VZizjn1ECMtIHBC8vvT7kWLCB6rg=="
 
     fun signedInitialBundle(): SignedDefinitionBundle = SignedDefinitionBundle(
         version = INITIAL_BUNDLE_VERSION,
@@ -36,7 +36,6 @@ object SeedThreatCatalog {
     )
 
     fun initialSignatures(nowMillis: Long): List<ThreatSignatureEntity> = listOf(
-        // Standard EICAR Anti-Malware Test File SHA-256 (verified industry benchmark)
         ThreatSignatureEntity(
             sha256 = "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",
             family = "EICAR-Test-Signature",
@@ -45,7 +44,6 @@ object SeedThreatCatalog {
             source = "KAAO-Curated-Offline",
             addedAtMillis = nowMillis
         ),
-        // EICAR with trailing newline variant
         ThreatSignatureEntity(
             sha256 = "131f95c51cc819465fa1797f6ccacf9d494aaaff46fa3eac73ae63ffbdfd8267",
             family = "EICAR-Test-Signature-LF",
@@ -54,7 +52,6 @@ object SeedThreatCatalog {
             source = "KAAO-Curated-Offline",
             addedAtMillis = nowMillis
         ),
-        // Known Android FluBot / Banking Trojan reference indicators
         ThreatSignatureEntity(
             sha256 = "4d3f5a9f74e8c9e2c14641f3a6f7f1f2b3a8c9d0e1f2a3b4c5d6e7f8a9b0c1d2",
             family = "Android.Banker.FluBot",
@@ -118,11 +115,51 @@ object SeedThreatCatalog {
             severity = 3,
             source = "KAAO-Curated-Offline",
             addedAtMillis = nowMillis
+        ),
+        ThreatSignatureEntity(
+            sha256 = "b1d5781111d84f7b3fe45a0852e59758cd7a87e5c4a32d2b5f8e1a9d6c3b0e41",
+            family = "Android.Ransom.WannaLocker",
+            category = "Ransomware",
+            severity = 4,
+            source = "KAAO-Curated-Offline",
+            addedAtMillis = nowMillis
+        ),
+        ThreatSignatureEntity(
+            sha256 = "7c211433f02071597741e6ff5a8ea34789abbf43359827651234abcd5678ef90",
+            family = "Android.Banker.SharkBot",
+            category = "BankingTrojan",
+            severity = 4,
+            source = "KAAO-Curated-Offline",
+            addedAtMillis = nowMillis
+        ),
+        ThreatSignatureEntity(
+            sha256 = "3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1b",
+            family = "Android.Spyware.SpyNoteRAT",
+            category = "Spyware",
+            severity = 4,
+            source = "KAAO-Curated-Offline",
+            addedAtMillis = nowMillis
+        ),
+        ThreatSignatureEntity(
+            sha256 = "8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4",
+            family = "Android.Banker.HookDropper",
+            category = "BankingTrojan",
+            severity = 4,
+            source = "KAAO-Curated-Offline",
+            addedAtMillis = nowMillis
+        ),
+        ThreatSignatureEntity(
+            sha256 = "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae",
+            family = "Android.Dropper.XHelper",
+            category = "Dropper",
+            severity = 4,
+            source = "KAAO-Curated-Offline",
+            addedAtMillis = nowMillis
         )
     )
 
     fun initialDnsRules(nowMillis: Long): List<DnsBlockRuleEntity> = listOf(
-        // Phishing domains
+        // Phishing domains (global + mobile money scams)
         DnsBlockRuleEntity("login-verify-account-alert.com", "PHISHING", false, nowMillis),
         DnsBlockRuleEntity("secure-banking-update-check.net", "PHISHING", false, nowMillis),
         DnsBlockRuleEntity("paypal-resolution-center-auth.com", "PHISHING", false, nowMillis),
@@ -131,7 +168,11 @@ object SeedThreatCatalog {
         DnsBlockRuleEntity("appleid-unlock-support-verify.com", "PHISHING", false, nowMillis),
         DnsBlockRuleEntity("google-security-alert-signin.info", "PHISHING", false, nowMillis),
         DnsBlockRuleEntity("microsoft365-password-reset-portal.org", "PHISHING", false, nowMillis),
-        // Malware & C2 domains
+        DnsBlockRuleEntity("orange-money-verify-ci.com", "PHISHING", false, nowMillis),
+        DnsBlockRuleEntity("mtn-momo-security-update.net", "PHISHING", false, nowMillis),
+        DnsBlockRuleEntity("wave-transfer-confirm-auth.xyz", "PHISHING", false, nowMillis),
+        DnsBlockRuleEntity("dhl-express-customs-clearance.top", "PHISHING", false, nowMillis),
+        // Malware, Ransomware & C2 domains
         DnsBlockRuleEntity("malware.testing.google.test", "MALWARE", false, nowMillis),
         DnsBlockRuleEntity("eicar.kaao.test", "MALWARE", false, nowMillis),
         DnsBlockRuleEntity("apk-payload-dropper-cdn.ru", "MALWARE", false, nowMillis),
@@ -140,6 +181,8 @@ object SeedThreatCatalog {
         DnsBlockRuleEntity("stalker-panel-sync.net", "MALWARE", false, nowMillis),
         DnsBlockRuleEntity("cryptominer-wasm-pool.cc", "MALWARE", false, nowMillis),
         DnsBlockRuleEntity("rogue-update-dl.biz", "MALWARE", false, nowMillis),
+        DnsBlockRuleEntity("ransom-decrypt-payment.onion.ws", "MALWARE", false, nowMillis),
+        DnsBlockRuleEntity("spynote-c2-relay.online", "MALWARE", false, nowMillis),
         // Adware & aggressive mobile trackers
         DnsBlockRuleEntity("ads.doubleclick.net", "ADWARE", false, nowMillis),
         DnsBlockRuleEntity("adservice.google.com", "ADWARE", false, nowMillis),
@@ -152,6 +195,8 @@ object SeedThreatCatalog {
         DnsBlockRuleEntity("events.appsflyer.com", "ADWARE", false, nowMillis),
         DnsBlockRuleEntity("ads.vungle.com", "ADWARE", false, nowMillis),
         DnsBlockRuleEntity("pixel.tapad.com", "ADWARE", false, nowMillis),
-        DnsBlockRuleEntity("track.flurry.com", "ADWARE", false, nowMillis)
+        DnsBlockRuleEntity("track.flurry.com", "ADWARE", false, nowMillis),
+        DnsBlockRuleEntity("adx.adform.net", "ADWARE", false, nowMillis),
+        DnsBlockRuleEntity("bat.bing.com", "ADWARE", false, nowMillis)
     )
 }

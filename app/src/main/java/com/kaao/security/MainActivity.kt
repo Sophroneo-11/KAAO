@@ -8,7 +8,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -78,6 +82,10 @@ class MainActivity : FragmentActivity() {
     @Inject lateinit var permissionManager: PermissionManager
     @Inject lateinit var prefs: KaaoPreferencesRepository
     @Inject lateinit var biometricLockManager: BiometricLockManager
+
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.kaao.security.core.locale.LocaleHelper.wrapContext(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -291,7 +299,7 @@ private fun KaaoAppScaffold(
                             )
                         } else {
                             Text(
-                                text = currentDest.label,
+                                text = stringResource(currentDest.labelRes),
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = currentDest.accentColor
@@ -303,7 +311,7 @@ private fun KaaoAppScaffold(
                             IconButton(onClick = { navController.popBackStack() }) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                    contentDescription = "Back",
+                                    contentDescription = stringResource(R.string.action_back),
                                     tint = KaaoColors.TextPrimary
                                 )
                             }
@@ -314,7 +322,7 @@ private fun KaaoAppScaffold(
                             IconButton(onClick = { navigateTo(KaaoDestination.SETTINGS) }) {
                                 Icon(
                                     imageVector = Icons.Outlined.Settings,
-                                    contentDescription = "Settings & Privacy",
+                                    contentDescription = stringResource(R.string.nav_settings),
                                     tint = KaaoColors.TextSecondary
                                 )
                             }
@@ -334,11 +342,12 @@ private fun KaaoAppScaffold(
                 ) {
                     KaaoDestination.entries.filter { it.showInBottomBar }.forEach { dest ->
                         val selected = currentDest == dest
+                        val navLabel = stringResource(dest.labelRes)
                         NavigationBarItem(
                             selected = selected,
                             onClick = { navigateTo(dest) },
-                            icon = { Icon(dest.icon, contentDescription = dest.label) },
-                            label = { Text(dest.label, style = MaterialTheme.typography.labelSmall) },
+                            icon = { Icon(dest.icon, contentDescription = navLabel) },
+                            label = { Text(navLabel, style = MaterialTheme.typography.labelSmall) },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = dest.accentColor,
                                 selectedTextColor = dest.accentColor,
@@ -359,7 +368,9 @@ private fun KaaoAppScaffold(
         ) {
             NavHost(
                 navController = navController,
-                startDestination = startDestination
+                startDestination = startDestination,
+                enterTransition = { fadeIn(animationSpec = tween(180)) },
+                exitTransition = { fadeOut(animationSpec = tween(150)) }
             ) {
                 composable(KaaoDestination.WELCOME.route) {
                     WelcomeScreen(

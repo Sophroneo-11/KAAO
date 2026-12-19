@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">KAAO</string>
+    <string name="vpn_service_label">Bouclier Aegis KAAO</string>
+    <string name="notif_channel_shield">Protection Aegis &amp; VPN</string>
+    <string name="notif_channel_shield_desc">Statut continu du bouclier DNS Aegis, pare-feu jeu et surveillance temps réel</string>
+    <string name="notif_channel_threats">Alertes Menaces &amp; Logiciels Espions</string>
+    <string name="notif_channel_threats_desc">Alertes prioritaires lors de la détection de malwares, APK suspects ou privilèges risqués</string>
+    <string name="notif_channel_scan">Analyses de Sécurité &amp; Stockage</string>
+    <string name="notif_channel_scan_desc">Notifications de progression des analyses antivirus et stockage</string>
+    <string name="notif_channel_game">HUD Booster de Jeu &amp; Session</string>
+    <string name="notif_channel_game_desc">Contrôles d\'optimisation actifs et restauration du système</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Accueil</string>
+    <string name="nav_scan">Analyse</string>
+    <string name="nav_cleaner">Nettoyeur</string>
+    <string name="nav_booster">Booster</string>
+    <string name="nav_shield">Bouclier</string>
+    <string name="nav_settings">Paramètres</string>
+    <string name="nav_welcome">Bienvenue</string>
+
+    <!-- Welcome -->
+    <string name="welcome_subtitle">Suite Android de Sécurité, Confidentialité &amp; Performance sans Root</string>
+    <string name="welcome_cta_scan">Lancer l\'Analyse Intelligente</string>
+    <string name="welcome_cta_explore">Explorer le Tableau de Bord</string>
+    <string name="welcome_pillar_av_title">Antivirus &amp; Coffre Quarantaine</string>
+    <string name="welcome_pillar_av_desc">Filtre de Bloom SHA-256, coffre SQLCipher AES-256, heuristiques ransomware/spyware &amp; quarantaine chiffrée.</string>
+    <string name="welcome_pillar_shield_title">Bouclier DoH Aegis sans Root</string>
+    <string name="welcome_pillar_shield_desc">Filtrage DNS-over-HTTPS RFC 8484 anti-phishing/malware, règles SQLCipher &amp; inspecteur Wi-Fi.</string>
+    <string name="welcome_pillar_cleaner_title">Nettoyeur de Stockage Avancé</string>
+    <string name="welcome_pillar_cleaner_desc">Détecteur de doublons SHA-256 en 3 étapes, APK résiduels, cache StorageStatsManager &amp; suppression confirmée.</string>
+    <string name="welcome_pillar_booster_title">Booster de Jeu &amp; Pare-Feu</string>
+    <string name="welcome_pillar_booster_desc">Pare-feu de bande passante sans root avec exceptions vocales, HUD télémétrie &amp; réglages réversibles.</string>
+
+    <!-- Dashboard -->
+    <string name="dash_posture_title">SCORE DE SÉCURITÉ DE L\'APPAREIL</string>
+    <string name="dash_smart_scan_run">Lancer l\'Analyse Intelligente</string>
+    <string name="dash_smart_scan_running">Analyse Intelligente en cours...</string>
+    <string name="dash_score_breakdown">Détail Transparent du Score</string>
+    <string name="dash_realtime_title">Protection Temps Réel (Installations &amp; Téléchargements)</string>
+    <string name="dash_realtime_desc">Surveille les nouvelles installations et le dossier Téléchargements via inotify</string>
+    <string name="dash_modules_title">Modules de Protection</string>
+    <string name="dash_security_report">Voir le Rapport d\'Audit Complet</string>
+    <string name="dash_share_report">Partager le Rapport</string>
+
+    <!-- Antivirus & Quarantine -->
+    <string name="av_title">Moteur Antivirus &amp; Heuristique KAAO</string>
+    <string name="av_quick_scan">Lancer l\'Analyse Antivirus Rapide</string>
+    <string name="av_scanning">Analyse des Applications en cours...</string>
+    <string name="av_deep_apks">Analyse Complète + APK</string>
+    <string name="av_privilege_audit">Audit Privilèges</string>
+    <string name="av_tab_threats">Menaces</string>
+    <string name="av_tab_stalkerware">Espions</string>
+    <string name="av_tab_privacy">Vie Privée</string>
+    <string name="av_tab_quarantine">Quarantaine</string>
+    <string name="av_quarantine_btn">Quarantaine</string>
+    <string name="av_restore_btn">Restaurer</string>
+    <string name="av_shred_btn">Détruire</string>
+
+    <!-- Settings & HyperOS -->
+    <string name="settings_language_title">Langue de l\'Application / Language</string>
+    <string name="settings_language_desc">Choisir entre Système, English et Français</string>
+    <string name="settings_hyperos_title">Compatibilité Appareil &amp; HyperOS</string>
+    <string name="settings_battery_exempt">Désactiver Restrictions Batterie</string>
+    <string name="settings_autostart_btn">Démarrage Auto HyperOS</string>
+    <string name="settings_biometric_title">Verrouillage Biométrique Matériel</string>
+    <string name="settings_biometric_desc">Exiger l\'empreinte, le visage ou le code PIN à l\'ouverture pour protéger KAAO et SQLCipher</string>
+    <string name="settings_autoscan_title">Planification d\'Analyse Automatique</string>
+    <string name="settings_replay_welcome">Revoir l\'Écran de Bienvenue</string>
+    <string name="action_close">Fermer</string>
+    <string name="action_back">Retour</string>
+</resources>

@@ -9,10 +9,14 @@ import com.kaao.security.data.local.db.ScanHistoryEntity
 import com.kaao.security.data.local.prefs.KaaoPreferencesRepository
 import com.kaao.security.domain.model.AntivirusScanProgress
 import com.kaao.security.domain.model.CloudReputationResult
+import com.kaao.security.domain.model.PrivacyAuditFinding
+import com.kaao.security.domain.model.QuarantineActionResult
+import com.kaao.security.domain.model.QuarantineItem
 import com.kaao.security.domain.model.StalkerwareFinding
 import com.kaao.security.domain.model.StalkerwarePrivilege
 import com.kaao.security.domain.model.ThreatFinding
 import com.kaao.security.engine.antivirus.AntivirusRepository
+import com.kaao.security.engine.antivirus.QuarantineRepository
 import com.kaao.security.service.DeepScanForegroundService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -28,6 +32,8 @@ data class AntivirusUiState(
     val progress: AntivirusScanProgress = AntivirusScanProgress(),
     val threats: List<ThreatFinding> = emptyList(),
     val stalkerwareFindings: List<StalkerwareFinding> = emptyList(),
+    val privacyFindings: List<PrivacyAuditFinding> = emptyList(),
+    val quarantineItems: List<QuarantineItem> = emptyList(),
     val signatureCount: Int = 0,
     val definitionVersion: Long = 0L,
     val scanHistory: List<ScanHistoryEntity> = emptyList(),
@@ -38,6 +44,7 @@ data class AntivirusUiState(
 class AntivirusViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val antivirusRepository: AntivirusRepository,
+    private val quarantineRepository: QuarantineRepository,
     private val permissionManager: PermissionManager,
     private val prefs: KaaoPreferencesRepository
 ) : ViewModel() {
@@ -48,23 +55,27 @@ class AntivirusViewModel @Inject constructor(
         antivirusRepository.scanProgress,
         antivirusRepository.threatFindings,
         antivirusRepository.stalkerwareFindings,
+        antivirusRepository.privacyFindings,
         antivirusRepository.signatureCountFlow
-    ) { progress, threats, stalkerware, sigCount ->
+    ) { progress, threats, stalkerware, privacy, sigCount ->
         AntivirusUiState(
             progress = progress,
             threats = threats,
             stalkerwareFindings = stalkerware,
+            privacyFindings = privacy,
             signatureCount = sigCount
         )
     }
 
     val uiState: StateFlow<AntivirusUiState> = combine(
         primaryFlow,
+        quarantineRepository.quarantineItemsFlow,
         prefs.settingsFlow,
         antivirusRepository.scanHistoryFlow,
         cloudFeedbackFlow
-    ) { base, settings, history, feedback ->
+    ) { base, quarantine, settings, history, feedback ->
         base.copy(
+            quarantineItems = quarantine,
             definitionVersion = settings.definitionVersion,
             scanHistory = history,
             cloudLookupFeedback = feedback
@@ -88,6 +99,46 @@ class AntivirusViewModel @Inject constructor(
     fun runStalkerwareAudit() {
         viewModelScope.launch {
             antivirusRepository.runStalkerwareAuditOnly()
+        }
+    }
+
+    fun quarantineThreat(finding: ThreatFinding) {
+        viewModelScope.launch {
+            when (val res = quarantineRepository.quarantineFinding(finding)) {
+                is QuarantineActionResult.Success -> {
+                    if (finding.packageName == null) {
+                        antivirusRepository.dismissFinding(finding.id)
+                    }
+                    cloudFeedbackFlow.value = res.message
+                }
+                is QuarantineActionResult.Failure -> {
+                    cloudFeedbackFlow.value = res.reason
+                }
+            }
+        }
+    }
+
+    fun restoreQuarantined(itemId: String) {
+        viewModelScope.launch {
+            when (val res = quarantineRepository.restoreItem(itemId)) {
+                is QuarantineActionResult.Success -> cloudFeedbackFlow.value = res.message
+                is QuarantineActionResult.Failure -> cloudFeedbackFlow.value = res.reason
+            }
+        }
+    }
+
+    fun shredQuarantined(itemId: String) {
+        viewModelScope.launch {
+            when (val res = quarantineRepository.shredItem(itemId)) {
+                is QuarantineActionResult.Success -> cloudFeedbackFlow.value = res.message
+                is QuarantineActionResult.Failure -> cloudFeedbackFlow.value = res.reason
+            }
+        }
+    }
+
+    fun reconcileQuarantine() {
+        viewModelScope.launch {
+            quarantineRepository.reconcileUninstalledApps()
         }
     }
 

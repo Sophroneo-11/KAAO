@@ -1,5 +1,6 @@
 package com.kaao.security.ui.dashboard
 
+import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,15 +14,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Radar
 import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.VpnLock
 import androidx.compose.material.icons.outlined.Wifi
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,6 +38,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,10 +48,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kaao.security.R
 import com.kaao.security.core.util.ByteFormatters
 import com.kaao.security.domain.model.AegisVpnMode
 import com.kaao.security.ui.components.CyberGradientButton
@@ -62,7 +75,14 @@ fun DashboardScreen(
     viewModel: DashboardViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     var showFormulaBreakdown by rememberSaveable { mutableStateOf(true) }
+    var showSecurityReport by rememberSaveable { mutableStateOf(false) }
+    var securityReportText by rememberSaveable { mutableStateOf("") }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refreshDeviceStatus()
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -111,7 +131,7 @@ fun DashboardScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "DEVICE SECURITY POSTURE",
+                        text = stringResource(R.string.dash_posture_title),
                         style = MaterialTheme.typography.labelMedium,
                         color = KaaoColors.ShieldCyan
                     )
@@ -131,9 +151,9 @@ fun DashboardScreen(
 
                     CyberGradientButton(
                         text = if (state.smartScan.isRunning) {
-                            "Running Concurrent Smart Scan..."
+                            stringResource(R.string.dash_smart_scan_running)
                         } else {
-                            "Run Concurrent Smart Scan"
+                            stringResource(R.string.dash_smart_scan_run)
                         },
                         icon = Icons.Outlined.Radar,
                         brush = KaaoColors.PrimaryActionGradient,
@@ -168,7 +188,7 @@ fun DashboardScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     SectionHeader(
-                        title = "Transparent Score Breakdown",
+                        title = stringResource(R.string.dash_score_breakdown),
                         trailingText = if (showFormulaBreakdown) "Hide" else "Show",
                         accentColor = KaaoColors.ShieldCyan
                     )
@@ -201,13 +221,13 @@ fun DashboardScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Real-Time Install & Downloads Shield",
+                            text = stringResource(R.string.dash_realtime_title),
                             style = MaterialTheme.typography.titleMedium,
                             color = KaaoColors.TextPrimary
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "Monitors new package installs & Downloads via inotify",
+                            text = stringResource(R.string.dash_realtime_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = KaaoColors.TextSecondary
                         )
@@ -226,7 +246,7 @@ fun DashboardScreen(
 
         // 2x2 Color-Coded Module Navigation Grid
         item {
-            SectionHeader(title = "Protection Modules")
+            SectionHeader(title = stringResource(R.string.dash_modules_title))
             Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -236,7 +256,7 @@ fun DashboardScreen(
                     modifier = Modifier.weight(1f),
                     icon = Icons.Outlined.Security,
                     title = "Antivirus",
-                    metric = "${state.threatCount} threats • ${state.stalkerwareCount} priv",
+                    metric = "${state.threatCount} threats • ${state.quarantineCount} qtn • ${state.privacyCount} priv",
                     accent = if (state.threatCount == 0) KaaoColors.CyberEmerald else KaaoColors.ThreatCrimson,
                     onClick = { onNavigate(KaaoDestination.ANTIVIRUS) }
                 )
@@ -277,7 +297,7 @@ fun DashboardScreen(
             }
         }
 
-        // Wi-Fi Quick Posture
+        // Wi-Fi Quick Posture & Security Audit Report
         item {
             SecurityCard(
                 modifier = Modifier.clickable { onNavigate(KaaoDestination.WEB_SHIELD) }
@@ -324,6 +344,75 @@ fun DashboardScreen(
                 }
             }
         }
+
+        // Detailed Shareable Security Audit Report CTA
+        item {
+            OutlinedButton(
+                onClick = {
+                    securityReportText = viewModel.buildSecurityReport()
+                    showSecurityReport = true
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Outlined.Description, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(stringResource(R.string.dash_security_report))
+            }
+        }
+    }
+
+    if (showSecurityReport) {
+        AlertDialog(
+            onDismissRequest = { showSecurityReport = false },
+            containerColor = KaaoColors.SurfaceDark,
+            title = {
+                Text(
+                    text = stringResource(R.string.dash_security_report),
+                    color = KaaoColors.TextPrimary
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(340.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        text = securityReportText,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        color = KaaoColors.TextPrimary
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "KAAO Mobile Security Audit Report")
+                            putExtra(Intent.EXTRA_TEXT, securityReportText)
+                        }
+                        runCatching {
+                            context.startActivity(Intent.createChooser(shareIntent, null))
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = KaaoColors.CyberEmerald,
+                        contentColor = KaaoColors.ObsidianBg
+                    )
+                ) {
+                    Icon(Icons.Outlined.Share, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.dash_share_report))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSecurityReport = false }) {
+                    Text(stringResource(R.string.action_close))
+                }
+            }
+        )
     }
 }
 

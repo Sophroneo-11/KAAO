@@ -23,7 +23,10 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -43,6 +46,7 @@ class AegisVpnService : VpnService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val tunWriteMutex = Mutex()
+    private val dnsConcurrencyLimiter = Semaphore(MAX_CONCURRENT_DNS_QUERIES)
 
     private var vpnInterface: ParcelFileDescriptor? = null
     private var packetLoopJob: Job? = null
@@ -129,6 +133,7 @@ class AegisVpnService : VpnService() {
 
     private suspend fun startSplitRouteDnsTunnel(provider: DohProvider) {
         closeTunnelInternal()
+        dohClient.clearCache()
         vpnController.reloadMatcherRules()
 
         val builder = Builder()
@@ -151,6 +156,7 @@ class AegisVpnService : VpnService() {
                 dohProvider = provider,
                 lastError = "VPN permission revoked or unavailable"
             )
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
             return
         }
@@ -205,6 +211,7 @@ class AegisVpnService : VpnService() {
                 dohProvider = settings.dohProvider,
                 lastError = "Unable to establish Game Firewall VPN"
             )
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
             return
         }
@@ -227,56 +234,69 @@ class AegisVpnService : VpnService() {
         httpClient: OkHttpClient,
         provider: DohProvider
     ) {
-        val input = FileInputStream(tunFd.fileDescriptor)
-        val output = FileOutputStream(tunFd.fileDescriptor)
-        val buffer = ByteArray(4096)
+        FileInputStream(tunFd.fileDescriptor).use { input ->
+            FileOutputStream(tunFd.fileDescriptor).use { output ->
+                val buffer = ByteArray(4096)
+                while (serviceScope.isActive) {
+                    val bytesRead = runCatching { input.read(buffer) }.getOrDefault(-1)
+                    if (bytesRead <= 0) break
 
-        while (serviceScope.isActive) {
-            val bytesRead = runCatching { input.read(buffer) }.getOrDefault(-1)
-            if (bytesRead <= 0) break
+                    val packetCopy = buffer.copyOf(bytesRead)
+                    val parsed = DnsPacketParser.parseIpv4UdpDnsQuery(packetCopy, bytesRead) ?: continue
 
-            val packetCopy = buffer.copyOf(bytesRead)
-            val parsed = DnsPacketParser.parseIpv4UdpDnsQuery(packetCopy, bytesRead) ?: continue
+                    serviceScope.launch {
+                        dnsConcurrencyLimiter.withPermit {
+                            val startMs = SystemClock.elapsedRealtime()
+                            val decision = vpnController.matcher.evaluate(parsed.queryDomain)
 
-            serviceScope.launch {
-                val startMs = SystemClock.elapsedRealtime()
-                val decision = vpnController.matcher.evaluate(parsed.queryDomain)
+                            val dnsResponsePayload = if (decision.blocked) {
+                                DnsPacketParser.buildSinkholeDnsPayload(parsed)
+                            } else {
+                                withTimeoutOrNull(DNS_RESOLVE_TIMEOUT_MS) {
+                                    dohClient.resolveWithCache(
+                                        client = httpClient,
+                                        provider = provider,
+                                        domain = parsed.queryDomain,
+                                        queryType = parsed.queryType,
+                                        transactionId = parsed.transactionId,
+                                        dnsWireQuery = parsed.dnsPayload
+                                    )?.responsePayload
+                                }
+                            }
 
-                val dnsResponsePayload = if (decision.blocked) {
-                    DnsPacketParser.buildSinkholeDnsPayload(parsed)
-                } else {
-                    dohClient.resolveWireQuery(httpClient, provider, parsed.dnsPayload)
-                }
+                            if (dnsResponsePayload != null) {
+                                val responseIpPacket = DnsPacketParser.buildIpv4UdpResponsePacket(
+                                    originalQuery = parsed,
+                                    dnsResponsePayload = dnsResponsePayload
+                                )
+                                tunWriteMutex.withLock {
+                                    runCatching { output.write(responseIpPacket) }
+                                }
+                            }
 
-                if (dnsResponsePayload != null) {
-                    val responseIpPacket = DnsPacketParser.buildIpv4UdpResponsePacket(
-                        originalQuery = parsed,
-                        dnsResponsePayload = dnsResponsePayload
-                    )
-                    tunWriteMutex.withLock {
-                        runCatching { output.write(responseIpPacket) }
+                            val latencyMs = (SystemClock.elapsedRealtime() - startMs).coerceAtLeast(0L)
+                            vpnController.recordDnsQuery(
+                                domain = parsed.queryDomain,
+                                queryType = parsed.queryTypeLabel,
+                                blocked = decision.blocked,
+                                category = decision.category,
+                                latencyMs = latencyMs
+                            )
+                        }
                     }
                 }
-
-                val latencyMs = (SystemClock.elapsedRealtime() - startMs).coerceAtLeast(0L)
-                vpnController.recordDnsQuery(
-                    domain = parsed.queryDomain,
-                    queryType = parsed.queryTypeLabel,
-                    blocked = decision.blocked,
-                    category = decision.category,
-                    latencyMs = latencyMs
-                )
             }
         }
     }
 
     private fun drainBackgroundPackets(tunFd: ParcelFileDescriptor) {
-        val input = FileInputStream(tunFd.fileDescriptor)
-        val buffer = ByteArray(4096)
-        while (serviceScope.isActive) {
-            val read = runCatching { input.read(buffer) }.getOrDefault(-1)
-            if (read <= 0) break
-            // Silently discard background traffic from non-excluded apps to preserve game bandwidth
+        FileInputStream(tunFd.fileDescriptor).use { input ->
+            val buffer = ByteArray(4096)
+            while (serviceScope.isActive) {
+                val read = runCatching { input.read(buffer) }.getOrDefault(-1)
+                if (read <= 0) break
+                // Silently discard background traffic from non-excluded apps to preserve game bandwidth
+            }
         }
     }
 
@@ -311,5 +331,7 @@ class AegisVpnService : VpnService() {
         private const val TUN_LOCAL_IPV4 = "10.111.222.1"
         private const val TUN_VIRTUAL_DNS_IPV4 = "10.111.222.2"
         private const val TUN_LOCAL_IPV6 = "fd00:1:ca00::1"
+        private const val MAX_CONCURRENT_DNS_QUERIES = 16
+        private const val DNS_RESOLVE_TIMEOUT_MS = 4500L
     }
 }

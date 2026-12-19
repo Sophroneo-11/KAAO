@@ -7,13 +7,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kaao.security.core.crypto.BundleVerificationResult
 import com.kaao.security.core.crypto.KeystorePassphraseManager
+import com.kaao.security.core.device.HyperOsCompatibilityHelper
+import com.kaao.security.core.locale.LocaleHelper
 import com.kaao.security.core.permission.PermissionManager
 import com.kaao.security.core.permission.PermissionStatusSnapshot
 import com.kaao.security.core.security.BiometricLockManager
 import com.kaao.security.data.local.db.WhitelistEntryEntity
 import com.kaao.security.data.local.prefs.KaaoPreferencesRepository
 import com.kaao.security.data.local.prefs.KaaoSettings
+import com.kaao.security.domain.model.AppLanguage
 import com.kaao.security.domain.model.AutoScanInterval
+import com.kaao.security.domain.model.HyperOsDeviceStatus
 import com.kaao.security.engine.antivirus.AntivirusRepository
 import com.kaao.security.engine.antivirus.DefinitionFeedRepository
 import com.kaao.security.engine.cleaner.SafeDeletionRepository
@@ -40,6 +44,7 @@ data class SettingsUiState(
     val biometricCapabilityLabel: String = "",
     val cleanerWhitelist: List<WhitelistEntryEntity> = emptyList(),
     val permissions: PermissionStatusSnapshot? = null,
+    val deviceStatus: HyperOsDeviceStatus? = null,
     val statusBanner: String? = null
 )
 
@@ -52,18 +57,21 @@ class SettingsViewModel @Inject constructor(
     private val safeDeletionRepository: SafeDeletionRepository,
     private val keystorePassphraseManager: KeystorePassphraseManager,
     private val biometricLockManager: BiometricLockManager,
-    private val permissionManager: PermissionManager
+    private val permissionManager: PermissionManager,
+    private val hyperOsCompatibilityHelper: HyperOsCompatibilityHelper
 ) : ViewModel() {
 
     private val permsFlow = MutableStateFlow(permissionManager.getSnapshot())
+    private val deviceStatusFlow = MutableStateFlow(hyperOsCompatibilityHelper.inspectDeviceStatus())
     private val bannerFlow = MutableStateFlow<String?>(null)
 
     private val baseFlow = combine(
         prefs.settingsFlow,
         RealtimeMonitorService.isRunning,
         antivirusRepository.signatureCountFlow,
-        safeDeletionRepository.cleanerWhitelistFlow
-    ) { settings, rtRunning, sigCount, whitelist ->
+        safeDeletionRepository.cleanerWhitelistFlow,
+        deviceStatusFlow
+    ) { settings, rtRunning, sigCount, whitelist, deviceStatus ->
         SettingsUiState(
             settings = settings,
             isRealtimeRunning = rtRunning,
@@ -72,7 +80,8 @@ class SettingsViewModel @Inject constructor(
             keystoreReady = keystorePassphraseManager.isHardwareKeyReady(),
             biometricAvailable = biometricLockManager.canAuthenticate(),
             biometricCapabilityLabel = biometricLockManager.capabilityLabel(),
-            cleanerWhitelist = whitelist
+            cleanerWhitelist = whitelist,
+            deviceStatus = deviceStatus
         )
     }
 
@@ -89,12 +98,14 @@ class SettingsViewModel @Inject constructor(
             keystoreReady = keystorePassphraseManager.isHardwareKeyReady(),
             biometricAvailable = biometricLockManager.canAuthenticate(),
             biometricCapabilityLabel = biometricLockManager.capabilityLabel(),
-            permissions = permissionManager.getSnapshot()
+            permissions = permissionManager.getSnapshot(),
+            deviceStatus = hyperOsCompatibilityHelper.inspectDeviceStatus()
         )
     )
 
     fun refreshPermissions() {
         permsFlow.value = permissionManager.getSnapshot()
+        deviceStatusFlow.value = hyperOsCompatibilityHelper.inspectDeviceStatus()
     }
 
     fun requestBiometricLockToggle(activity: FragmentActivity?, enable: Boolean) {
@@ -229,6 +240,14 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setAppLanguage(language: AppLanguage, activity: FragmentActivity?) {
+        LocaleHelper.saveLanguageSync(context, language)
+        viewModelScope.launch {
+            prefs.setAppLanguage(language)
+        }
+        activity?.recreate()
+    }
+
     fun clearBanner() {
         bannerFlow.value = null
     }
@@ -238,4 +257,6 @@ class SettingsViewModel @Inject constructor(
     fun buildOverlayIntent(): Intent = permissionManager.buildOverlayPermissionIntent()
     fun buildDndIntent(): Intent = permissionManager.buildDndAccessIntent()
     fun buildWriteSettingsIntent(): Intent = permissionManager.buildWriteSettingsIntent()
+    fun buildBatteryOptimizationIntent(): Intent = hyperOsCompatibilityHelper.buildBatteryOptimizationIntent()
+    fun buildHyperOsAutostartIntent(): Intent = hyperOsCompatibilityHelper.buildHyperOsAutostartIntent()
 }

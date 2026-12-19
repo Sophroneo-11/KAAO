@@ -3,6 +3,7 @@ package com.kaao.security.engine.antivirus
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Environment
 import com.kaao.security.core.crypto.BundleVerificationResult
 import com.kaao.security.core.crypto.HashUtils
@@ -21,19 +22,25 @@ import com.kaao.security.data.local.prefs.KaaoPreferencesRepository
 import com.kaao.security.data.remote.CloudReputationEngine
 import com.kaao.security.domain.model.AntivirusScanProgress
 import com.kaao.security.domain.model.CloudReputationResult
+import com.kaao.security.domain.model.PrivacyAuditFinding
 import com.kaao.security.domain.model.StalkerwareFinding
 import com.kaao.security.domain.model.ThreatFinding
 import com.kaao.security.domain.model.ThreatSeverity
 import com.kaao.security.domain.model.ThreatSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import java.io.ByteArrayInputStream
 import java.io.File
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -61,6 +68,9 @@ class AntivirusRepository @Inject constructor(
     private val _stalkerwareFindings = MutableStateFlow<List<StalkerwareFinding>>(emptyList())
     val stalkerwareFindings: StateFlow<List<StalkerwareFinding>> = _stalkerwareFindings.asStateFlow()
 
+    private val _privacyFindings = MutableStateFlow<List<PrivacyAuditFinding>>(emptyList())
+    val privacyFindings: StateFlow<List<PrivacyAuditFinding>> = _privacyFindings.asStateFlow()
+
     val signatureCountFlow: Flow<Int> = threatSignatureDao.observeCount()
     val scanHistoryFlow: Flow<List<ScanHistoryEntity>> = scanHistoryDao.observeRecent()
 
@@ -78,19 +88,20 @@ class AntivirusRepository @Inject constructor(
             currentInstalledVersion = 0L
         )
 
-        if (threatSignatureDao.count() == 0 && verification is BundleVerificationResult.Verified) {
-            threatSignatureDao.upsertAll(SeedThreatCatalog.initialSignatures(now))
-        }
-        if (dnsBlockRuleDao.count() == 0 && verification is BundleVerificationResult.Verified) {
-            dnsBlockRuleDao.upsertAll(SeedThreatCatalog.initialDnsRules(now))
+        if (verification is BundleVerificationResult.Verified) {
+            val currentCount = threatSignatureDao.count()
+            val settings = prefs.getSettings()
+            if (currentCount == 0 || settings.definitionVersion < seedBundle.version) {
+                threatSignatureDao.upsertAll(SeedThreatCatalog.initialSignatures(now))
+                dnsBlockRuleDao.upsertAll(SeedThreatCatalog.initialDnsRules(now))
+                prefs.updateDefinitionMetadata(seedBundle.version, now)
+            } else if (dnsBlockRuleDao.count() == 0) {
+                dnsBlockRuleDao.upsertAll(SeedThreatCatalog.initialDnsRules(now))
+            }
         }
 
         val allHashes = threatSignatureDao.getAllHashes()
         bloomFilter.rebuildFromHexHashes(allHashes)
-        val settings = prefs.getSettings()
-        if (verification is BundleVerificationResult.Verified && settings.lastDefinitionVerifiedMillis == 0L) {
-            prefs.updateDefinitionMetadata(seedBundle.version, now)
-        }
         verification
     }
 
@@ -171,6 +182,7 @@ class AntivirusRepository @Inject constructor(
 
             val discovered = mutableListOf<ThreatFinding>()
             apps.forEachIndexed { index, app ->
+                currentCoroutineContext().ensureActive()
                 val label = runCatching { pm.getApplicationLabel(app).toString() }.getOrDefault(app.packageName)
                 _scanProgress.value = AntivirusScanProgress(
                     isScanning = true,
@@ -182,11 +194,20 @@ class AntivirusRepository @Inject constructor(
 
                 val sourceDir = app.sourceDir
                 if (!sourceDir.isNullOrBlank()) {
+                    val splitFiles = app.splitSourceDirs?.map { File(it) }.orEmpty()
+                    val provenance = stalkerwareAuditor.resolveProvenance(pm, app.packageName)
+                    val isDebugSigned = isPackageDebugSigned(pm, app.packageName)
+                    val hasLauncher = pm.getLaunchIntentForPackage(app.packageName) != null
+
                     val finding = inspectApkOrFile(
                         file = File(sourceDir),
+                        splitApkFiles = splitFiles,
                         title = label,
                         packageName = app.packageName,
                         isSystemApp = (app.flags and ApplicationInfo.FLAG_SYSTEM) != 0,
+                        provenance = provenance,
+                        isDebugSigned = isDebugSigned,
+                        hasLauncherIcon = hasLauncher,
                         defaultSource = ThreatSource.STATIC_APK_HEURISTIC
                     )
                     if (finding != null) discovered.add(finding)
@@ -195,13 +216,15 @@ class AntivirusRepository @Inject constructor(
 
             _scanProgress.value = AntivirusScanProgress(
                 isScanning = true,
-                currentTarget = "Auditing Device Admin & Accessibility privileges...",
+                currentTarget = "Auditing Device Admin, Accessibility & Privacy...",
                 scannedCount = apps.size,
                 totalCount = apps.size,
-                stage = "Stalkerware Privilege Audit"
+                stage = "Stalkerware & Privacy Audit"
             )
             val stalkerware = stalkerwareAuditor.auditActivePrivileges(whitelistedPackages)
+            val privacy = stalkerwareAuditor.auditPrivacyPermissions(whitelistedPackages)
             _stalkerwareFindings.value = stalkerware
+            _privacyFindings.value = privacy
 
             _threatFindings.value = discovered.sortedByDescending { it.riskScore }
             _scanProgress.value = AntivirusScanProgress(
@@ -290,6 +313,8 @@ class AntivirusRepository @Inject constructor(
         val whitelisted = whitelistDao.getByType(WHITELIST_TYPE_APP).map { it.targetValue }.toSet()
         val results = stalkerwareAuditor.auditActivePrivileges(whitelisted)
         _stalkerwareFindings.value = results
+        val privacy = stalkerwareAuditor.auditPrivacyPermissions(whitelisted)
+        _privacyFindings.value = privacy
         results
     }
 
@@ -305,11 +330,20 @@ class AntivirusRepository @Inject constructor(
         val appInfo = runCatching { pm.getApplicationInfo(packageName, 0) }.getOrNull()
             ?: return@withContext null
         val label = runCatching { pm.getApplicationLabel(appInfo).toString() }.getOrDefault(packageName)
+        val splitFiles = appInfo.splitSourceDirs?.map { File(it) }.orEmpty()
+        val provenance = stalkerwareAuditor.resolveProvenance(pm, packageName)
+        val isDebugSigned = isPackageDebugSigned(pm, packageName)
+        val hasLauncher = pm.getLaunchIntentForPackage(packageName) != null
+
         val finding = inspectApkOrFile(
             file = File(appInfo.sourceDir),
+            splitApkFiles = splitFiles,
             title = label,
             packageName = packageName,
             isSystemApp = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0,
+            provenance = provenance,
+            isDebugSigned = isDebugSigned,
+            hasLauncherIcon = hasLauncher,
             defaultSource = source
         )
         if (finding != null) {
@@ -328,6 +362,7 @@ class AntivirusRepository @Inject constructor(
             title = file.name,
             packageName = null,
             isSystemApp = false,
+            provenance = AppProvenance.SIDELOADED,
             defaultSource = source
         )
         if (finding != null) {
@@ -350,6 +385,7 @@ class AntivirusRepository @Inject constructor(
         )
         _threatFindings.value = _threatFindings.value.filterNot { it.packageName == packageName }
         _stalkerwareFindings.value = _stalkerwareFindings.value.filterNot { it.packageName == packageName }
+        _privacyFindings.value = _privacyFindings.value.filterNot { it.packageName == packageName }
     }
 
     fun dismissFinding(findingId: String) {
@@ -358,9 +394,13 @@ class AntivirusRepository @Inject constructor(
 
     private suspend fun inspectApkOrFile(
         file: File,
+        splitApkFiles: List<File> = emptyList(),
         title: String,
         packageName: String?,
         isSystemApp: Boolean,
+        provenance: AppProvenance = AppProvenance.UNKNOWN,
+        isDebugSigned: Boolean = false,
+        hasLauncherIcon: Boolean = true,
         defaultSource: ThreatSource
     ): ThreatFinding? {
         if (!file.exists() || !file.isFile || !file.canRead()) return null
@@ -397,9 +437,19 @@ class AntivirusRepository @Inject constructor(
             }
         }
 
-        // Stage 2: Static APK/DEX/Hidden-Asset Heuristic Analysis
+        // Stage 2: Static APK/DEX/Native/Hidden-Asset Heuristic Analysis
         val isApkLike = file.extension.equals("apk", ignoreCase = true) || packageName != null
-        val staticResult = if (isApkLike) staticApkAnalyzer.analyzeApk(file) else null
+        val staticResult = if (isApkLike) {
+            staticApkAnalyzer.analyzeApk(
+                apkFile = file,
+                splitApkFiles = splitApkFiles,
+                provenance = provenance,
+                isDebugSigned = isDebugSigned,
+                hasLauncherIcon = hasLauncherIcon
+            )
+        } else {
+            null
+        }
 
         // Stage 3: Optional Hash-Only Cloud Reputation (only when opted in by user)
         val shouldQueryCloud = staticResult == null || staticResult.riskScore >= 20 || packageName == null
@@ -435,7 +485,7 @@ class AntivirusRepository @Inject constructor(
             )
         }
 
-        if (staticResult != null && staticResult.riskScore >= 35) {
+        if (staticResult != null && staticResult.riskScore >= 38) {
             return ThreatFinding(
                 id = "${packageName ?: file.absolutePath}#$sha256Hex",
                 title = title,
@@ -453,6 +503,31 @@ class AntivirusRepository @Inject constructor(
         }
 
         return null
+    }
+
+    private fun isPackageDebugSigned(pm: PackageManager, packageName: String): Boolean {
+        return runCatching {
+            val sigBytes: ByteArray? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val info = pm.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                val signingInfo = info.signingInfo
+                val signers = if (signingInfo?.hasMultipleSigners() == true) {
+                    signingInfo.apkContentsSigners
+                } else {
+                    signingInfo?.signingCertificateHistory
+                }
+                signers?.firstOrNull()?.toByteArray()
+            } else {
+                @Suppress("DEPRECATION")
+                val info = pm.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
+                @Suppress("DEPRECATION")
+                info.signatures?.firstOrNull()?.toByteArray()
+            }
+            if (sigBytes == null) return false
+            val cert = CertificateFactory.getInstance("X.509")
+                .generateCertificate(ByteArrayInputStream(sigBytes)) as? X509Certificate
+            val subjectDn = cert?.subjectX500Principal?.name.orEmpty()
+            subjectDn.contains("CN=Android Debug", ignoreCase = true)
+        }.getOrDefault(false)
     }
 
     private fun recordRealtimeFinding(finding: ThreatFinding) {

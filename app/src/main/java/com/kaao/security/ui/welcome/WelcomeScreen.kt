@@ -106,7 +106,7 @@ fun WelcomeScreen(
             Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                text = "Zero-Root Android Security, Privacy & Performance Suite",
+                text = androidx.compose.ui.res.stringResource(com.kaao.security.R.string.welcome_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
                 color = KaaoColors.TextSecondary,
                 textAlign = TextAlign.Center
@@ -118,29 +118,29 @@ fun WelcomeScreen(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 CapabilityPillarCard(
                     icon = Icons.Outlined.Security,
-                    title = "Antivirus & Stalkerware Audit",
-                    description = "Lock-free SHA-256 Bloom Filter, SQLCipher AES-256 vault, DEX/APK static heuristics & active privilege auditing.",
+                    title = androidx.compose.ui.res.stringResource(com.kaao.security.R.string.welcome_pillar_av_title),
+                    description = androidx.compose.ui.res.stringResource(com.kaao.security.R.string.welcome_pillar_av_desc),
                     accent = KaaoColors.CyberEmerald,
                     container = KaaoColors.CyberEmeraldContainer
                 )
                 CapabilityPillarCard(
                     icon = Icons.Outlined.VpnLock,
-                    title = "Aegis Zero-Root DoH Shield",
-                    description = "Split-routed RFC 8484 DNS-over-HTTPS phishing/malware sinkhole, persistent custom rules & Wi-Fi Inspector.",
+                    title = androidx.compose.ui.res.stringResource(com.kaao.security.R.string.welcome_pillar_shield_title),
+                    description = androidx.compose.ui.res.stringResource(com.kaao.security.R.string.welcome_pillar_shield_desc),
                     accent = KaaoColors.ShieldCyan,
                     container = KaaoColors.ShieldCyanContainer
                 )
                 CapabilityPillarCard(
                     icon = Icons.Outlined.CleaningServices,
-                    title = "Deep Storage Cleaner",
-                    description = "3-stage SHA-256 duplicate finder, leftover APKs, StorageStatsManager cache view & explicit delete confirmation.",
+                    title = androidx.compose.ui.res.stringResource(com.kaao.security.R.string.welcome_pillar_cleaner_title),
+                    description = androidx.compose.ui.res.stringResource(com.kaao.security.R.string.welcome_pillar_cleaner_desc),
                     accent = KaaoColors.CleanerCobalt,
                     container = KaaoColors.CleanerContainer
                 )
                 CapabilityPillarCard(
                     icon = Icons.Outlined.SportsEsports,
-                    title = "Game Booster & Firewall",
-                    description = "Zero-root background bandwidth firewall with voice-chat exceptions, live telemetry HUD & reversible system tweaks.",
+                    title = androidx.compose.ui.res.stringResource(com.kaao.security.R.string.welcome_pillar_booster_title),
+                    description = androidx.compose.ui.res.stringResource(com.kaao.security.R.string.welcome_pillar_booster_desc),
                     accent = KaaoColors.BoosterViolet,
                     container = KaaoColors.BoosterVioletContainer
                 )
@@ -149,7 +149,7 @@ fun WelcomeScreen(
             Spacer(modifier = Modifier.height(28.dp))
 
             CyberGradientButton(
-                text = "Launch & Run Smart Scan",
+                text = androidx.compose.ui.res.stringResource(com.kaao.security.R.string.welcome_cta_scan),
                 icon = Icons.Outlined.Radar,
                 brush = Brush.horizontalGradient(
                     listOf(KaaoColors.CyberEmerald, KaaoColors.ShieldCyan, KaaoColors.CleanerCobalt)
@@ -167,7 +167,7 @@ fun WelcomeScreen(
                 }
             ) {
                 Text(
-                    text = "Explore Dashboard First",
+                    text = androidx.compose.ui.res.stringResource(com.kaao.security.R.string.welcome_cta_explore),
                     style = MaterialTheme.typography.bodyMedium,
                     color = KaaoColors.TextSecondary
                 )

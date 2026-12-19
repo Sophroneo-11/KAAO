@@ -119,3 +119,22 @@ interface GameProfileDao {
     @Query("DELETE FROM game_profiles WHERE packageName = :packageName")
     suspend fun delete(packageName: String)
 }
+
+@Dao
+interface QuarantineDao {
+    @Query("SELECT * FROM quarantine_items ORDER BY quarantinedAtMillis DESC")
+    fun observeAll(): Flow<List<QuarantineItemEntity>>
+
+    @Query("SELECT * FROM quarantine_items ORDER BY quarantinedAtMillis DESC")
+    suspend fun getAll(): List<QuarantineItemEntity>
+
+    @Query("SELECT * FROM quarantine_items WHERE id = :id LIMIT 1")
+    suspend fun findById(id: String): QuarantineItemEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: QuarantineItemEntity)
+
+    @Query("DELETE FROM quarantine_items WHERE id = :id")
+    suspend fun deleteById(id: String)
+}
+

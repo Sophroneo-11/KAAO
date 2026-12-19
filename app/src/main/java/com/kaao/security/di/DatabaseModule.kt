@@ -8,6 +8,7 @@ import com.kaao.security.data.local.db.DnsBlockRuleDao
 import com.kaao.security.data.local.db.DnsQueryLogDao
 import com.kaao.security.data.local.db.GameProfileDao
 import com.kaao.security.data.local.db.KaaoDatabase
+import com.kaao.security.data.local.db.QuarantineDao
 import com.kaao.security.data.local.db.ScanHistoryDao
 import com.kaao.security.data.local.db.ThreatSignatureDao
 import com.kaao.security.data.local.db.WhitelistDao
@@ -38,7 +39,7 @@ object DatabaseModule {
             KaaoDatabase.DATABASE_NAME
         )
             .openHelperFactory(factory)
-            .fallbackToDestructiveMigration(dropAllTables = true)
+            .addMigrations(KaaoDatabase.MIGRATION_1_2)
             .build()
     }
 
@@ -62,4 +63,7 @@ object DatabaseModule {
 
     @Provides
     fun provideGameProfileDao(db: KaaoDatabase): GameProfileDao = db.gameProfileDao()
+
+    @Provides
+    fun provideQuarantineDao(db: KaaoDatabase): QuarantineDao = db.quarantineDao()
 }

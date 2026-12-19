@@ -4,6 +4,8 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
@@ -24,10 +26,18 @@ import java.net.Socket
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * Battery-optimized hardware & network telemetry collector.
+ * Hardware sensors (thermal, battery, RAM) poll at intervalMs, while network TCP ping probes
+ * are throttled (every ~10s) and skipped entirely when no validated network connection exists.
+ */
 @Singleton
 class DeviceTelemetryCollector @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
+    private var lastPingElapsedMs: Long = 0L
+    private var cachedPingMs: Long? = null
+
     fun observeTelemetry(intervalMs: Long = 2500L): Flow<DeviceTelemetry> = flow {
         while (currentCoroutineContext().isActive) {
             emit(sampleOnce())
@@ -39,7 +49,17 @@ class DeviceTelemetryCollector @Inject constructor(
         val (thermalLabel, thermalSeverity, headroom) = readThermalState()
         val (batteryPct, batteryTempC, isCharging) = readBatteryState()
         val (availRam, totalRam, ramPct) = readRamState()
-        val pingMs = measureTcpPingMs()
+
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val pingMs = if (!hasValidatedNetwork()) {
+            cachedPingMs = null
+            null
+        } else if (lastPingElapsedMs == 0L || (nowElapsed - lastPingElapsedMs) >= PING_PROBE_INTERVAL_MS) {
+            lastPingElapsedMs = nowElapsed
+            measureTcpPingMs().also { cachedPingMs = it }
+        } else {
+            cachedPingMs
+        }
 
         DeviceTelemetry(
             thermalStatusLabel = thermalLabel,
@@ -54,6 +74,15 @@ class DeviceTelemetryCollector @Inject constructor(
             tcpPingMs = pingMs,
             updatedAtMillis = System.currentTimeMillis()
         )
+    }
+
+    private fun hasValidatedNetwork(): Boolean {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return false
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
     private fun readThermalState(): Triple<String, ThreatSeverity, Float?> {
@@ -127,6 +156,7 @@ class DeviceTelemetryCollector @Inject constructor(
 
     companion object {
         private const val TCP_TIMEOUT_MS = 1200
+        private const val PING_PROBE_INTERVAL_MS = 10_000L
         private val PING_TARGETS = listOf(
             "1.1.1.1" to 443,
             "8.8.8.8" to 443
